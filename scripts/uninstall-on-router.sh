@@ -8,6 +8,7 @@ helper=$helper_dir/S61merlin-airprint
 service_name=mg6150-airprint.service
 saved=$base/$service_name
 live=/tmp/avahi/services/$service_name
+scanner_live=/tmp/avahi/services/mg6150-airscan.service
 avahi=/usr/sbin/avahi-daemon
 
 fail() {
@@ -50,7 +51,8 @@ trap 'rmdir "$unpack_lock" "$installer_lock" "$upload_lock"' EXIT
 
 [ ! -L "$root" ] || fail 'The AirPrint chroot is a symbolic link. Check its location before uninstalling.'
 reload=no
-if [ -e "$live" ] || [ -L "$live" ] || [ -f "$saved" ]; then reload=yes; fi
+if [ -e "$live" ] || [ -L "$live" ] || [ -f "$saved" ] ||
+    [ -e "$scanner_live" ] || [ -L "$scanner_live" ]; then reload=yes; fi
 if [ -f "$helper" ] && [ ! -L "$helper" ] && [ -d "$root" ]; then
     # A partial installation may lack the CUPS binary or queue file the helper needs.
     sh "$helper" stop || :
@@ -68,8 +70,8 @@ for entry in /proc/[0-9]*/root; do
     esac
 done
 
-set -- "$root" "$base/queue-name" "$saved" "$helper" "$live"
-for path in "$base"/.install-upload.* "$base"/.rootfs.* "$live".tmp.*; do
+set -- "$root" "$base/queue-name" "$saved" "$helper" "$live" "$scanner_live"
+for path in "$base"/.install-upload.* "$base"/.rootfs.* "$live".tmp.* "$scanner_live".tmp.*; do
     case "${path##*.}" in ''|*[!0-9]*) continue ;; esac
     set -- "$@" "$path"
 done
@@ -105,14 +107,14 @@ for path do
     ' /proc/self/mountinfo || fail "Cannot safely remove $path. Check the mounted paths before retrying."
 done
 
-rm -f "$live"
+rm -f "$live" "$scanner_live"
 if [ "$reload" = yes ] && "$avahi" --check; then
     "$avahi" --reload || fail 'Merlin Avahi could not reload its services. Retry after Avahi is running correctly.'
 fi
 
 for path do
     case "$path" in
-        "$base/queue-name"|"$saved"|"$helper"|"$live"|"$live".tmp.*) rm -f "$path" ;;
+        "$base/queue-name"|"$saved"|"$helper"|"$live"|"$live".tmp.*|"$scanner_live"|"$scanner_live".tmp.*) rm -f "$path" ;;
         *) rm -rf "$path" ;;
     esac
 done

@@ -7,7 +7,8 @@ setup before reinstalling. [Installation instructions](../README.md#install)
 
 The tested hardware is an ASUS RT-AX86U running AArch64 Asuswrt-Merlin 388.13_0 with a Canon PIXMA MG6150. The router
 hosts Debian CUPS and Gutenprint on the Entware USB stick. Merlin’s built-in Avahi advertises the router’s AirPrint
-queue, and CUPS sends jobs to the Canon over LPD. The setup computer can be off during printing.
+queue, and CUPS sends jobs to the Canon over LPD. The router also runs AirSane and the SANE PIXMA backend for scanning.
+The setup computer can be off during printing and scanning.
 
 | Item                     | Where to find it                                                                                                            |
 |--------------------------|-----------------------------------------------------------------------------------------------------------------------------|
@@ -17,6 +18,9 @@ queue, and CUPS sends jobs to the Canon over LPD. The setup computer can be off 
 | Service helper           | `/opt/etc/init.d/S61merlin-airprint`                                                                                        |
 | Saved Bonjour definition | `/opt/var/lib/merlin-airprint/mg6150-airprint.service`                                                                      |
 | Live Bonjour definition  | `/tmp/avahi/services/mg6150-airprint.service`, recreated by the helper when it publishes the queue                          |
+| Scanner configuration    | `etc/sane.d/pixma.conf` and `etc/airsane/` inside the Debian filesystem |
+| Scanner log              | `var/log/airsane.log` inside the Debian filesystem |
+| Live scanner advertisement | `/tmp/avahi/services/mg6150-airscan.service`, published after a successful scanner check |
 
 Set these variables in your **router SSH session** before running the router commands below. Set them again when opening
 a new session.
@@ -119,8 +123,8 @@ has LPR enabled on TCP 515. After fixing the printer or connection error, resume
 `chroot "$root" /usr/sbin/cupsenable -h /run/cups/cups.sock "$queue"`. Check pending jobs before sending another copy.
 
 The installer discovers the Canon over Bonjour during setup and saves its IPv4 address. If the address changes, reserve
-the new address in DHCP. Update the destination and IPP webpage setting using the Canon’s new IPv4 address and confirmed
-LPD resource.
+the new address in DHCP. Reinstall the bridge to update both printing and scanning. To update just printing, set the
+destination and IPP webpage using the Canon’s new IPv4 address and confirmed LPD resource.
 
 ```sh
 # On the router. Replace both values with the Canon’s current settings.
@@ -177,6 +181,49 @@ check that the queue is enabled and that `$root/etc/cups/ppd/$queue.ppd` lists `
 can show the last successful reading when the Canon is unavailable. On macOS, open **Print Center → Printer → Printer
 Info → Supply Levels**.
 
+## The scanner does not appear
+
+Check that the Canon is awake and that your Mac and the Canon are on the router’s main LAN. The installer enables
+scanning by default. If you installed with `--no-scan`, reinstall with scanning enabled.
+
+On the **router**, retry scanner startup and check the log and Bonjour advertisement.
+
+```sh
+sh "$helper" status
+sh "$helper" start-scanner
+tail -n 60 "$root/var/log/airsane.log"
+ls -l /tmp/avahi/services/mg6150-airscan.service
+```
+
+The startup helper publishes the scanner when AirSane can reach the Canon. If startup cannot find the Canon, check
+that `$root/etc/sane.d/pixma.conf` points to its current IPv4 address and that the router can reach the scanner
+over Canon BJNP on port 8612. If the helper reports that TCP 8090 is in use, check the router’s listeners with
+`netstat -lntp`. [SANE PIXMA network documentation](https://www.sane-project.org/man/sane-pixma.5.html)
+
+From the **Mac**, check the AirScan capabilities endpoint using the router hostname shown by the installer.
+
+```sh
+curl --fail --max-time 10 'http://ROUTER_BONJOUR_HOST.local:8090/eSCL/ScannerCapabilities'
+```
+
+If the hostname fails to resolve, repeat the check with the router’s LAN IPv4 address. If the endpoint returns XML,
+reopen Image Capture and look under **Shared**. You can check Bonjour discovery with the following command.
+Press **Control-C** to stop browsing.
+
+```sh
+dns-sd -B _uscan._tcp local.
+```
+
+Look for your Canon with a name ending in **(AirScan)** among the scanner advertisements. If it is missing, check that
+Bonjour discovery passes between the Mac and the router.
+
+Let the first scan after power-on finish calibrating before trying again. A direct SANE test took about 40 seconds
+on a cold MG6150 and about six seconds once warm. Close other scanning apps if a transfer stalls and check the AirSane
+log for BJNP timeouts. If the Canon keeps refusing new scan sessions, power-cycle it and retry from Image Capture
+once it is idle.
+
+Use `sh "$helper" stop-scanner` to stop scanning separately, or `sh "$helper" stop` to stop the entire bridge.
+
 ## The service disappears after a reboot
 
 The installer starts the bridge immediately. By default, run `sh "$helper" start` on the router after each reboot.
@@ -192,12 +239,13 @@ ls -l /jffs/scripts/post-mount /jffs/scripts/services-stop \
 
 When `jffs2_scripts` is `1` and the amtm hooks above are configured and executable, use `chmod 0755 "$helper"` to enable
 automatic startup on an existing installation. After reboot, check `sh "$helper" status`, run the AirPrint discovery
-check, and submit a small print. If CUPS is running and the live Bonjour file is missing, run `sh "$helper" publish`
-once Avahi is ready. Use `sh "$helper" stop` before ejecting the USB stick.
+check, and submit a small print. If scanning is enabled, verify it in Image Capture.
+If CUPS is running and the live print advertisement is missing, run `sh "$helper" publish` once Avahi is ready.
+Use `sh "$helper" stop` before ejecting the USB stick.
 
 ## Uninstall the bridge
 
-Keep the Entware USB stick mounted and let pending print jobs finish. If you might restore this setup, save a copy of
+Keep the Entware USB stick mounted and let pending print and scan jobs finish. If you might restore this setup, save a copy of
 the router files first. [Backup steps](#back-up-replace-or-roll-back)
 
 Run the uninstaller on the **setup computer** with the same verified router SSH host key and key authentication used for
@@ -213,9 +261,9 @@ From a project checkout, use this command.
 sh scripts/uninstall-airprint.sh --router USER@ROUTER
 ```
 
-The uninstaller stops the bridge and withdraws Bonjour before removing the Debian
-filesystem, CUPS settings, stored jobs and logs, queue identifier, saved Bonjour definition, and service helper. After
-uninstalling, reopen the print picker to refresh discovery.
+The uninstaller stops printing and scanning and withdraws their Bonjour advertisements before removing the Debian
+filesystem, print and scanner settings, stored jobs and logs, queue identifier, saved print definition, and service
+helper. After uninstalling, reopen the print picker or Image Capture to refresh discovery.
 
 Add `--purge-backups` to either command to delete the timestamped `before-replacement-*` backups created by this guide.
 Save a copy elsewhere first if you want to keep one. Both commands start the requested removal immediately.
@@ -223,9 +271,9 @@ Save a copy elsewhere first if you want to keep one. Both commands start the req
 ## Back up, replace, or roll back
 
 Keep the release archive and its checksum together. To preserve your working configuration, save the Debian filesystem,
-Bonjour definition, `queue-name` file, and service helper. Keep a private copy off the USB stick for recovery if it
-fails. Preserve permissions and ownership when copying the backup, which can contain CUPS configuration, logs, and spool
-files.
+Bonjour definition, `queue-name` file, and service helper. The Debian filesystem contains the persistent scanner
+settings and scanner Bonjour template. Keep a private copy off the USB stick for recovery if it fails. Preserve
+permissions and ownership when copying the backup, which can contain CUPS configuration, logs, and spool files.
 
 To upgrade or reinstall after changing the router’s LAN settings, let active jobs finish and move the
 existing installation aside on the **router**. The installer checks for existing files before uploading.
@@ -248,7 +296,7 @@ existing installation aside on the **router**. The installer checks for existing
 
 Record the printed backup path. From the **setup computer**, run the installer from the extracted bundle. To keep a
 custom display name, pass it with `--name`. Verify AirPrint discovery, print a small PDF or photo, and check the printer
-webpage. [Installation instructions](../README.md#install)
+webpage. If the new installation enables scanning, scan a page. [Installation instructions](../README.md#install)
 
 Keep the backup on the router through the replacement. The installer reuses the queue ID and UUID from the latest valid
 `before-replacement-*` backup, so devices with the queue already saved can find it again. Previous print jobs stay in

@@ -7,6 +7,7 @@ base=/opt/var/lib/merlin-airprint
 service_name=mg6150-airprint.service
 service_source=$base/$service_name
 service_live=/tmp/avahi/services/$service_name
+scanner_live=/tmp/avahi/services/mg6150-airscan.service
 avahi=/usr/sbin/avahi-daemon
 queue=merlin-airprint
 
@@ -30,12 +31,14 @@ find_root() {
         [ "${#queue}" -le 127 ] || return 1
     fi
     pid_file=$root/run/cups/cupsd.pid
+    scanner_config=$root/etc/airsane
+    scanner_pid_file=$root/run/airsaned.pid
 }
 
 owns_pid() {
     case "$1" in ''|*[!0-9]*) return 1 ;; esac
     [ "$(readlink "/proc/$1/root" 2>/dev/null)" = "$root" ] &&
-        [ "$(cat "/proc/$1/comm" 2>/dev/null)" = cupsd ]
+        [ "$(cat "/proc/$1/comm" 2>/dev/null)" = "${2:-cupsd}" ]
 }
 
 is_running() {
@@ -77,6 +80,97 @@ withdraw() {
     "$avahi" --reload >/dev/null 2>&1 || :
 }
 
+scanner_running() {
+    [ -f "$scanner_pid_file" ] || return 1
+    IFS= read -r scanner_pid < "$scanner_pid_file" && owns_pid "$scanner_pid" airsaned
+}
+
+withdraw_scanner() {
+    [ -e "$scanner_live" ] || [ -L "$scanner_live" ] || return 0
+    rm -f "$scanner_live" || return 1
+    "$avahi" --reload >/dev/null 2>&1 || :
+}
+
+stop_scanner() {
+    withdraw_scanner || return 1
+    for pid in $(pidof airsaned 2>/dev/null); do
+        owns_pid "$pid" airsaned || continue
+        kill -TERM "$pid" || return 1
+        for attempt in 1 2 3 4 5; do
+            owns_pid "$pid" airsaned || break
+            sleep 1
+        done
+        if owns_pid "$pid" airsaned; then
+            report_error 'AirSane is still running. Device mounts have been retained.'
+            return 1
+        fi
+    done
+    rm -f "$scanner_pid_file"
+}
+
+scanner_uuid() {
+    chroot "$root" /usr/bin/perl -MHTTP::Tiny -e '
+        delete @ENV{qw(http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY)};
+        my $reply = HTTP::Tiny->new(timeout => 2)->get($ARGV[0]);
+        if ($reply->{success} && $reply->{content} =~ /<scan:Platen>/ &&
+            $reply->{content} =~ m{<scan:UUID>([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})</scan:UUID>}i) {
+            print $1;
+            exit 0;
+        }
+        exit 1;
+    ' "http://$1:8090/eSCL/ScannerCapabilities"
+}
+
+start_scanner() {
+    if [ ! -s "$scanner_config/bonjour.service.in" ]; then
+        report_error 'AirScan is disabled for this installation.'
+        return 1
+    fi
+    lan_ip=$(nvram get lan_ipaddr)
+    IFS= read -r lan_interface < "$scanner_config/lan-interface" || return 1
+    [ -n "$lan_ip" ] && [ "$lan_interface" = "$(nvram get lan_ifname)" ] || return 1
+    if ! scanner_running; then
+        withdraw_scanner || return 1
+        [ -s "$scanner_config/access.conf" ] &&
+            chroot "$root" /usr/bin/setpriv --reuid=saned --regid=saned --init-groups \
+                /usr/bin/test -r /etc/airsane/access.conf || return 1
+        if netstat -lnt | awk '$1 ~ /^tcp/ && $4 ~ /:8090$/ { busy=1 } END { exit !busy }'; then
+            report_error 'TCP 8090 is already in use.'
+            return 1
+        fi
+        mkdir -p "$root/run" "$root/var/log" || return 1
+        scanner_log=$root/var/log/airsane.log
+        (
+            trap '' HUP
+            exec chroot "$root" /usr/bin/setpriv --reuid=saned --regid=saned --init-groups \
+                /usr/local/sbin/airsaned --interface="$lan_interface" --listen-port=8090 \
+                --mdns-announce=false --web-interface=false --compatible-path=true \
+                --local-scanners-only=false --hotplug=false --network-hotplug=false \
+                --access-file=/etc/airsane/access.conf
+        ) </dev/null > "$scanner_log" 2>&1 &
+        scanner_pid=$!
+        if ! printf '%s\n' "$scanner_pid" > "$scanner_pid_file"; then
+            kill -TERM "$scanner_pid" 2>/dev/null || :
+            return 1
+        fi
+    fi
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        if scanner_running && uuid=$(scanner_uuid "$lan_ip"); then
+            temp_service=$scanner_live.tmp.$$
+            if sed "/<txt-record>uuid=/s|@SCANNER_UUID@|$uuid|" "$scanner_config/bonjour.service.in" > "$temp_service" &&
+                chmod 0644 "$temp_service" && mv -f "$temp_service" "$scanner_live" && "$avahi" --reload; then
+                return 0
+            fi
+            rm -f "$temp_service"
+            break
+        fi
+        sleep 1
+    done
+    report_error "The Canon scan service did not answer on the LAN. See $root/var/log/airsane.log."
+    stop_scanner
+    return 1
+}
+
 publish() {
     if ! is_running || [ ! -s "$service_source" ] || [ ! -d "${service_live%/*}" ]; then
         withdraw
@@ -111,6 +205,7 @@ publish() {
 
 stop_service() {
     withdraw || return 1
+    stop_scanner || return 1
     if is_running; then
         kill -TERM "$daemon_pid" || return 1
         for attempt in 1 2 3 4 5 6 7 8 9 10; do
@@ -184,7 +279,10 @@ start_service() {
         done
     fi
     if [ -s "$service_source" ]; then
-        publish
+        publish || return 1
+        if [ -s "$scanner_config/bonjour.service.in" ]; then
+            start_scanner || report_error "To retry AirScan, run sh $0 start-scanner."
+        fi
     fi
 }
 
@@ -202,13 +300,18 @@ CUPS_COMMAND
 }
 
 case "${1-}" in
-    start|stop|publish|withdraw|status|refresh-supplies) ;;
-    *) report_error "Usage: $0 {start|stop|status|publish|withdraw|refresh-supplies}"; exit 2 ;;
+    start|stop|publish|withdraw|status|refresh-supplies|start-scanner|stop-scanner) ;;
+    *) report_error "Usage: $0 {start|stop|status|publish|withdraw|refresh-supplies|start-scanner|stop-scanner}"; exit 2 ;;
 esac
 
 if [ "$1" = status ]; then
     if find_root && is_running; then
         printf 'Debian CUPS is running (PID %s).\n' "$daemon_pid"
+        if scanner_running; then
+            printf 'AirSane is running (PID %s).\n' "$scanner_pid"
+        elif [ -s "$scanner_config/bonjour.service.in" ]; then
+            report_error 'AirSane is stopped.'
+        fi
         exit 0
     fi
     report_error 'Debian CUPS is stopped.'
@@ -223,10 +326,11 @@ fi
 trap 'rmdir "$lock"' 0
 trap 'exit 1' HUP INT TERM
 if [ "$1" = withdraw ]; then
-    withdraw
+    withdraw_scanner && withdraw
     exit $?
 fi
 if ! find_root; then
+    withdraw_scanner
     withdraw
     report_error 'The Debian print stack is not available on the ext4 Entware volume.'
     exit 1
@@ -236,4 +340,6 @@ case "$1" in
     stop) stop_service ;;
     publish) publish ;;
     refresh-supplies) refresh_supplies ;;
+    start-scanner) start_scanner ;;
+    stop-scanner) stop_scanner ;;
 esac

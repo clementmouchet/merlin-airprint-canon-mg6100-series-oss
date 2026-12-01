@@ -7,7 +7,9 @@ usage() {
         '  render-config.sh loopback' \
         '  render-config.sh lan ROUTER_IPV4 LAN_CIDR AVAHI_HOST.local' \
         '  render-config.sh print-stack < PACKAGE_VERSIONS' \
-        '  render-config.sh bonjour UUID ROUTER_NAME PRINTER_IPV4 QUEUE DISPLAY_NAME URF PRINTER_TYPE MODEL PRODUCT' >&2
+        '  render-config.sh bonjour UUID ROUTER_NAME PRINTER_IPV4 QUEUE DISPLAY_NAME URF PRINTER_TYPE MODEL PRODUCT' \
+        '  render-config.sh scanner-pixma PRINTER_IPV4' \
+        '  render-config.sh scanner-bonjour UUID DISPLAY_NAME MODEL' >&2
     exit 2
 }
 
@@ -15,6 +17,21 @@ repo=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
 
 xml_replacement() {
     printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/[\\&|]/\\&/g'
+}
+
+valid_uuid() {
+    case "$1" in ''|*[!0-9A-Fa-f-]*) return 1 ;; esac
+    printf '%s\n' "$1" | grep -Eq '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$'
+}
+
+valid_printer_ip() {
+    case "$1" in ''|*[!0-9.]*) return 1 ;; esac
+    awk -v ip="$1" 'BEGIN {
+        if (split(ip, octets, /[.]/) != 4 || ip == "0.0.0.0") exit 1
+        for (i=1; i<=4; i++) {
+            if (octets[i] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || octets[i] > 255) exit 1
+        }
+    }'
 }
 
 case "${1-}" in
@@ -77,10 +94,8 @@ case "${1-}" in
         printer_type=$8
         model=${9:-Canon MG6100 series}
         product=${10}
-        case "$uuid" in *[!0-9A-Fa-f-]*) usage ;; esac
-        printf '%s\n' "$uuid" | grep -Eq '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$' || usage
+        valid_uuid "$uuid" || usage
         case "$router_name" in ''|*[!A-Za-z0-9.-]*) usage ;; esac
-        case "$printer_ip" in ''|*[!0-9.]*) usage ;; esac
         case "$queue" in ''|[-.]*|*[!A-Za-z0-9_.-]*) usage ;; esac
         case "$name" in ''|*[[:cntrl:]]*) usage ;; esac
         [ "${#queue}" -le 127 ] && [ "${#name}" -le 63 ] || usage
@@ -97,12 +112,7 @@ case "${1-}" in
             *) product="($model)" ;;
         esac
         [ "${#product}" -le 247 ] || product='(Canon MG6100 series)'
-        awk -v ip="$printer_ip" 'BEGIN {
-            if (split(ip, octets, /[.]/) != 4 || ip == "0.0.0.0") exit 1
-            for (i=1; i<=4; i++) {
-                if (octets[i] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || octets[i] > 255) exit 1
-            }
-        }' || usage
+        valid_printer_ip "$printer_ip" || usage
         name_replacement=$(xml_replacement "$name")
         model_replacement=$(xml_replacement "$model")
         product_replacement=$(xml_replacement "$product")
@@ -113,6 +123,45 @@ case "${1-}" in
             -e "/<txt-record>ty=/s|@PRINTER_MODEL@|$model_replacement|" \
             -e "/<txt-record>product=/s|@PRINTER_PRODUCT@|$product_replacement|" \
             "$repo/config/mg6150-airprint.service.in"
+        ;;
+    scanner-pixma)
+        [ "$#" -eq 2 ] && valid_printer_ip "$2" || usage
+        printf 'auto_detection=no\nbjnp://%s:8612\n' "$2"
+        ;;
+    scanner-bonjour)
+        [ "$#" -eq 4 ] || usage
+        uuid=${2#urn:uuid:}
+        if [ "$uuid" = auto ]; then
+            uuid=@SCANNER_UUID@
+        else
+            valid_uuid "$uuid" || usage
+        fi
+        name=$3
+        model=${4:-Canon MG6100 series}
+        case "$name" in ''|*[[:cntrl:]]*) usage ;; esac
+        case "$model" in *[[:cntrl:]]*) usage ;; esac
+        [ "${#name}" -le 63 ] && [ "${#model}" -le 252 ] || usage
+        name=${name%' (AirPrint)'}
+        suffix=' (AirScan)'
+        case "$name" in
+            *"$suffix") ;;
+            *)
+                limit=$((63 - ${#suffix}))
+                if [ "${#name}" -gt "$limit" ]; then
+                    # Keep the suffix inside the DNS-SD byte limit and end on a UTF-8 boundary.
+                    name=$(printf '%s\n' "$name" | awk -v end="$limit" '
+                        { while (end > 0 && substr($0, end+1, 1) ~ /[\200-\277]/) end--
+                          print substr($0, 1, end) }')
+                fi
+                name=$name$suffix
+                ;;
+        esac
+        name_replacement=$(xml_replacement "$name")
+        model_replacement=$(xml_replacement "$model")
+        sed -e "s|@SCANNER_UUID@|$uuid|" \
+            -e "/<name>/s|@DISPLAY_NAME@|$name_replacement|" \
+            -e "/<txt-record>ty=/s|@PRINTER_MODEL@|$model_replacement|" \
+            "$repo/config/mg6150-airscan.service.in"
         ;;
     *) usage ;;
 esac

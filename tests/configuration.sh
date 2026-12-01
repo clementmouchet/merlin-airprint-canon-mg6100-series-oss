@@ -44,6 +44,38 @@ render_bonjour '' '' > "$work/bonjour-default.service"
 contains '<txt-record>product=(Canon MG6100 series)</txt-record>' "$work/bonjour-default.service"
 contains '<txt-record>ty=Canon MG6100 series</txt-record>' "$work/bonjour-default.service"
 
+printf 'Scanner configuration rendering\n'
+scanner_uuid=12345678-9abc-4def-8123-456789abcdef
+sh "$render" scanner-bonjour "$scanner_uuid" 'Canon & Router <Test>' 'Canon MG6120 & Series' \
+    > "$work/scanner.service"
+contains '<name>Canon &amp; Router &lt;Test&gt; (AirScan)</name>' "$work/scanner.service"
+contains '<type>_uscan._tcp</type>' "$work/scanner.service"
+contains '<port>8090</port>' "$work/scanner.service"
+contains '<txt-record>rs=eSCL</txt-record>' "$work/scanner.service"
+contains "<txt-record>uuid=$scanner_uuid</txt-record>" "$work/scanner.service"
+contains '<txt-record>ty=Canon MG6120 &amp; Series</txt-record>' "$work/scanner.service"
+if grep -Fq 'adminurl=' "$work/scanner.service"; then
+    printf 'The scanning advertisement contains a web interface URL.\n' >&2
+    exit 1
+fi
+if grep -Fq '_uscan._tcp' "$work/bonjour.service"; then
+    printf 'The printing advertisement contains a scanner service.\n' >&2
+    exit 1
+fi
+sh "$render" scanner-bonjour auto 'Canon Office (AirPrint)' 'Canon MG6100 series' > "$work/scanner-template.service"
+contains '<name>Canon Office (AirScan)</name>' "$work/scanner-template.service"
+contains '<txt-record>uuid=@SCANNER_UUID@</txt-record>' "$work/scanner-template.service"
+name_prefix=$(printf '%050d' 0)
+sh "$render" scanner-bonjour auto "${name_prefix}éé Office" '' > "$work/scanner-long.service"
+contains "<name>${name_prefix}é (AirScan)</name>" "$work/scanner-long.service"
+
+for invalid_address in 192.0.2 192.0.2.256 0.0.0.0 '192.0.2.30:8612'; do
+    if sh "$render" scanner-pixma "$invalid_address" > /dev/null 2>&1; then
+        printf 'Scanner configuration accepted an invalid address: %s\n' "$invalid_address" >&2
+        exit 1
+    fi
+done
+
 printf 'Print stack versions\n'
 stack=$(
     printf '%s\t%s\n' \
@@ -97,13 +129,28 @@ install_fixture() {
         sh "$repo/scripts/install-airprint.sh" --router test@router.invalid --archive "$archive" "$@"
 }
 
+check_scanner_target() {
+    sh "$render" scanner-pixma "$(sed -n '1p' "$work/staged-site")" > "$work/pixma.conf"
+    printf 'auto_detection=no\nbjnp://%s:8612\n' "$1" > "$work/expected-pixma.conf"
+    diff -u "$work/expected-pixma.conf" "$work/pixma.conf"
+}
+
 install_fixture
-printf '%s\n' 192.0.2.30 'Canon Office (AirPrint)' auto rootfs.tar.gz no '' '(Canon MG6100 series)' \
+printf '%s\n' 192.0.2.30 'Canon Office (AirPrint)' auto rootfs.tar.gz no '' '(Canon MG6100 series)' yes \
     > "$work/expected-site"
 diff -u "$work/expected-site" "$work/staged-site"
+check_scanner_target 192.0.2.30
 
-AIRPRINT_TEST_DISCOVERY=ambiguous install_fixture --printer 192.0.2.31 --name 'Desk Canon' --resource print
-printf '%s\n' 192.0.2.31 'Desk Canon' print rootfs.tar.gz no '' '' > "$work/expected-site"
+(
+    AIRPRINT_TEST_DISCOVERY=ambiguous install_fixture --printer 192.0.2.31 --name 'Desk Canon' --resource print
+)
+printf '%s\n' 192.0.2.31 'Desk Canon' print rootfs.tar.gz no '' '' yes > "$work/expected-site"
+diff -u "$work/expected-site" "$work/staged-site"
+check_scanner_target 192.0.2.31
+
+install_fixture --no-scan
+printf '%s\n' 192.0.2.30 'Canon Office (AirPrint)' auto rootfs.tar.gz no '' '(Canon MG6100 series)' no \
+    > "$work/expected-site"
 diff -u "$work/expected-site" "$work/staged-site"
 
 rm "$work/staged-site"

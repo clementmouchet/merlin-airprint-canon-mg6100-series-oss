@@ -1,0 +1,29 @@
+--- backend/pixma/pixma_mp150.c
++++ backend/pixma/pixma_mp150.c
+@@ -532,7 +532,11 @@
+   datalen = pixma_cmd_transaction (s, xml_message, strlen (xml_message),
+                                    mp->cb.buf, 1024);
+   if (datalen < 0)
+-    return datalen;
++    {
++      PDBG (pixma_dbg (1, "WARNING: XML dialog transport failed: %s (%d)\n",
++                       pixma_strerror (datalen), datalen));
++      return 0;
++    }
+ 
+   mp->cb.buf[datalen] = 0;
+ 
+@@ -1478,7 +1482,12 @@
+       if (!send_xml_dialog (s, XML_START_1))
+         return PIXMA_EPROTO;
+       if (!send_xml_dialog (s, XML_START_2))
+-        return PIXMA_EPROTO;
++        {
++          /* StartJob succeeded before the binary scan session began. */
++          if (!send_xml_dialog (s, XML_END))
++            PDBG (pixma_dbg (1, "WARNING: Could not end XML job after ModeShift failure\n"));
++          return PIXMA_EPROTO;
++        }
+     }
+ 
+   /* clear interrupt packets buffer */

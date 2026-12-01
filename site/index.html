@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta content="width=device-width, initial-scale=1" name="viewport">
-  <meta content="Print to a Wi-Fi Canon PIXMA MG6100-series printer from iPhone, iPad, or Mac using an Asuswrt-Merlin router."
+  <meta content="Print to a Wi-Fi Canon PIXMA MG6100-series from Apple devices and scan from a Mac through an Asuswrt-Merlin router."
         name="description">
   <title>@PROJECT_NAME@</title>
   <link href="site.css" rel="stylesheet">
@@ -26,9 +26,9 @@
 <main id="main" tabindex="-1">
   <section aria-labelledby="title" class="hero shell">
     <div>
-      <h1 id="title">AirPrint via your router</h1>
-      <p class="lead">Print to a Wi-Fi Canon PIXMA MG6100-series printer from the native Print menu on your iPhone,
-        iPad, or Mac. Your Asuswrt-Merlin router hosts the queue, no drivers needed.</p>
+      <h1 id="title">Print and scan via your router</h1>
+      <p class="lead">Print to a Wi-Fi Canon PIXMA MG6100-series printer from your iPhone, iPad, or Mac. Scan in
+        Image Capture or Preview on your Mac. Your Asuswrt-Merlin router runs the drivers.</p>
       <div class="actions">
         <a class="button primary" href="#downloads">Get the installer</a>
         <a class="button" href="guide.html">Read the install guide</a>
@@ -46,8 +46,8 @@
   <section aria-labelledby="downloads-title" class="band" id="downloads">
     <div class="shell">
       <h2 id="downloads-title">Downloads</h2>
-      <p class="section-lead">The installer includes the ARM64 Debian print stack, ink level reporting, and direct
-        access to the Canon’s webpage from the AirPrint queue.</p>
+      <p class="section-lead">The installer includes the ARM64 Debian print and scan stack, ink level reporting, and
+        direct access to the Canon’s webpage from the AirPrint queue.</p>
       <div class="actions">
         <a class="button primary" href="@REPOSITORY_URL@/releases/latest/download/@PROJECT_SLUG@-patched.tar.gz">
           Download installer</a>
@@ -76,6 +76,16 @@
         </dd>
       </div>
     </dl>
+  </section>
+
+  <section aria-labelledby="scan-title" class="band" id="scan">
+    <div class="shell">
+      <h2 id="scan-title">Scan from a Mac</h2>
+      <p class="section-lead">The router shares the Canon’s flatbed as an AirScan scanner. In Image Capture, look
+        under <strong>Shared</strong> for your Canon with a name ending in <strong>(AirScan)</strong>. You can also
+        scan from Preview.</p>
+      <p class="release-link"><a href="guide.html#scan">Scan a page</a></p>
+    </div>
   </section>
 
   <section aria-labelledby="projects-title" class="shell projects" id="projects">
@@ -114,7 +124,9 @@
       </dl>
       <p class="projects-note">For exact Debian package versions,
         see <code>debian-packages.tsv</code> in your installer bundle.</p>
-      <p class="projects-note">The router firmware’s Avahi service advertises the AirPrint queue over Bonjour.</p>
+      <p class="projects-note"><a href="https://github.com/SimulPiscator/AirSane">AirSane</a> shares the flatbed using
+        <a href="https://www.sane-project.org/man/sane-pixma.5.html">SANE PIXMA</a>. The router firmware’s Avahi
+        service advertises the printer and scanner over Bonjour.</p>
     </div>
   </section>
 </main>

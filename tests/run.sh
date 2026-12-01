@@ -76,4 +76,10 @@ docker run --rm -i --platform linux/arm64 --network none \
     --env AIRPRINT_TEST_CONTAINER=1 \
     --mount "type=bind,source=$bundle,target=/bundle,readonly" \
     "$image" /bin/sh -s < "$suite/cups.sh"
-printf '\nInstaller and CUPS integration passed.\n'
+
+printf '\nARM64 scanner integration\n'
+docker run --rm -i --platform linux/arm64 --network none \
+    --env AIRPRINT_TEST_CONTAINER=1 \
+    --mount "type=bind,source=$bundle,target=/bundle,readonly" \
+    "$image" /bin/sh -s < "$suite/scanner.sh"
+printf '\nInstaller, CUPS, and scanner integration passed.\n'

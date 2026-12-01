@@ -64,7 +64,8 @@ router_settings() {
     opt_root=$(readlink -f /opt)
     awk -v opt="$opt_root" '$3 == "ext4" && index(opt, $2 "/") == 1 { found=1 } END { exit !found }' /proc/mounts ||
         fail '/opt must resolve to Entware on a mounted ext4 USB volume.'
-    for path in "$root" "$helper" "$service" "$base/queue-name" /tmp/avahi/services/mg6150-airprint.service; do
+    for path in "$root" "$helper" "$service" "$base/queue-name" \
+        /tmp/avahi/services/mg6150-airprint.service /tmp/avahi/services/mg6150-airscan.service; do
         if [ -e "$path" ] || [ -L "$path" ]; then
             fail "An AirPrint installation already exists at $path. Preserve it before installing a replacement."
         fi
@@ -118,13 +119,16 @@ cd "$stage"
 {
     IFS= read -r printer_ip && IFS= read -r display_name && IFS= read -r resource &&
         IFS= read -r archive_name && IFS= read -r startup &&
-        IFS= read -r printer_model && IFS= read -r printer_product && ! IFS= read -r extra
+        IFS= read -r printer_model && IFS= read -r printer_product &&
+        IFS= read -r scan && ! IFS= read -r extra
 } < site || fail 'The staged printer configuration is incomplete.'
 case "$resource" in ''|*[!A-Za-z0-9_.-]*) fail 'Invalid printer LPD queue.' ;; esac
 case "$archive_name" in ''|-*|*[!A-Za-z0-9_.+-]*) fail 'Invalid archive filename.' ;; esac
 case "$display_name" in ''|*[[:cntrl:]]*) fail 'Invalid printer display name.' ;; esac
 case "$startup" in yes|no) ;; *) fail 'Invalid startup option.' ;; esac
+case "$scan" in yes|no) ;; *) fail 'Invalid scanning option.' ;; esac
 for file in config/cupsd.conf.in config/cups-files.conf config/mg6150-airprint.service.in \
+    config/mg6150-airscan.service.in \
     scripts/render-config.sh scripts/unpack-rootfs.sh scripts/merlin-airprint-service.sh \
     scripts/configure-queue.sh scripts/canon-ink-levels scripts/canon-lpd "$archive_name" "$archive_name.sha256"; do
     [ -r "$file" ] || fail "Missing bundle file $file."
@@ -190,9 +194,16 @@ if [ "$startup" = yes ]; then
         [ -x /jffs/scripts/services-stop ] && [ -x /opt/etc/init.d/rc.unslung ] ||
         fail 'Enable JFFS scripts and amtm startup hooks first, or run without --enable-startup.'
 fi
+if [ "$scan" = yes ]; then
+    lan_interface=$(nvram get lan_ifname)
+    case "$lan_interface" in ''|*[!A-Za-z0-9_.-]*) fail 'Cannot determine the Merlin LAN interface.' ;; esac
+fi
 
 sh scripts/unpack-rootfs.sh "$stage/$archive_name"
 created_root=yes
+if [ "$scan" = yes ] && [ ! -x "$root/usr/local/sbin/airsaned" ]; then
+    fail 'Use a current bundle for scanning, or pass --no-scan for a print-only archive.'
+fi
 cp config/cups-files.conf "$root/etc/cups/cups-files.conf"
 sh scripts/render-config.sh loopback > "$config"
 sh scripts/render-config.sh lan "$lan_ip" "$lan_cidr" "$avahi_host" > "$config.lan"
@@ -263,4 +274,27 @@ sh "$helper" publish
 if [ "$startup" = yes ]; then chmod 0755 "$helper"; fi
 sh "$helper" refresh-supplies || printf '%s\n' 'Ink status can be refreshed later with the service helper.' >&2
 printf 'Installed %s at %s\n' "$display_name" "$uri"
+if [ "$scan" = yes ]; then
+    scanner_config=$root/etc/airsane
+    mkdir -p "$scanner_config"
+    chmod 0755 "$scanner_config"
+    printf '%s\n' pixma > "$root/etc/sane.d/dll.conf"
+    sh scripts/render-config.sh scanner-pixma "$printer_ip" > "$root/etc/sane.d/pixma.conf"
+    {
+        printf 'allow %s\n' "$lan_cidr"
+        ip -6 addr show dev "$lan_interface" 2>/dev/null | awk '
+            $1 == "inet6" && $2 ~ /^[0-9a-fA-F:]+\/[0-9]+$/ {
+                split($2, address, "/")
+                if (address[2] > 0 && address[2] <= 128) printf "allow %s\n", $2
+            }'
+    } > "$scanner_config/access.conf"
+    chmod 0644 "$scanner_config/access.conf" "$root/etc/sane.d/dll.conf" "$root/etc/sane.d/pixma.conf"
+    printf '%s\n' "$lan_interface" > "$scanner_config/lan-interface"
+    sh scripts/render-config.sh scanner-bonjour auto "$display_name" "$printer_model" > "$scanner_config/bonjour.service.in"
+    if sh "$helper" start-scanner; then
+        printf '%s\n' 'In macOS Image Capture, look for the Canon name ending in (AirScan) under Shared.'
+    else
+        printf 'Turn on the Canon and retry with sh %s start-scanner. AirPrint is ready.\n' "$helper" >&2
+    fi
+fi
 printf 'Router controls: sh %s status, stop, start, or refresh-supplies\n' "$helper"

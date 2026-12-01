@@ -52,6 +52,14 @@ if [ "$listed" != "$filename" ] || [ "$(checksum "$inputs/$filename")" != "$expe
     exit 1
 fi
 tar -xOzf "$inputs/$filename" "$installer/debian-packages.tsv" > "$bundle/patched-packages.tsv"
+tar -xOzf "$inputs/$filename" "$installer/debian-bookworm-arm64.tar.gz" |
+    tar -xzf - -C "$work" usr/local/share/doc/airsane/airsane-source.tar.gz \
+        usr/local/share/doc/sane-pixma/sane-backends-source.tar.gz \
+        usr/local/share/doc/sane-pixma/sane-pixma-scan-job.patch
+for upstream_archive in airsane/airsane-source.tar.gz sane-pixma/sane-backends-source.tar.gz; do
+    tar -tzf "$work/usr/local/share/doc/$upstream_archive" >/dev/null
+    mv "$work/usr/local/share/doc/$upstream_archive" "$bundle/sources/"
+done
 
 LC_ALL=C awk -F '\t' '
     FNR == 1 {
@@ -90,9 +98,10 @@ fi
 
 cp "$repo_dir/LICENSE" "$repo_dir/THIRD-PARTY-NOTICES.md" "$repo_dir/Dockerfile" "$bundle/"
 cp -R "$repo_dir/patches" "$bundle/"
+cp "$work/usr/local/share/doc/sane-pixma/sane-pixma-scan-job.patch" "$bundle/patches/"
 COPYFILE_DISABLE=1 tar -cf "$work/source.tar" -C "$work" "$name"
 gzip -1n -c "$work/source.tar" > "$archive"
 gzip -t "$archive"
 printf '%s  %s.tar.gz\n' "$(checksum "$archive")" "$name" > "$archive.sha256"
 finished=yes
-printf 'Debian source archive for %s package versions: %s\n' "$found" "$archive"
+printf 'Source archive for AirSane, SANE PIXMA, and %s Debian package versions: %s\n' "$found" "$archive"

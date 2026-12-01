@@ -1,0 +1,18 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name>@DISPLAY_NAME@</name>
+  <service>
+    <type>_uscan._tcp</type>
+    <port>8090</port>
+    <txt-record>txtvers=1</txt-record>
+    <txt-record>vers=2.0</txt-record>
+    <txt-record>rs=eSCL</txt-record>
+    <txt-record>ty=@PRINTER_MODEL@</txt-record>
+    <txt-record>uuid=@SCANNER_UUID@</txt-record>
+    <txt-record>is=platen</txt-record>
+    <txt-record>duplex=F</txt-record>
+    <txt-record>cs=grayscale,color</txt-record>
+    <txt-record>pdl=application/pdf,image/jpeg,image/png</txt-record>
+  </service>
+</service-group>

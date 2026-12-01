@@ -7,7 +7,8 @@ sh tests/run.sh
 ```
 
 The checks use stubbed Bonjour and SSH commands to verify installer selection, manual overrides, and the configuration
-staged for the router. They also cover Bonjour escaping, model defaults, and local network settings.
+staged for the router, including the default scanner setting and the `--no-scan` override. They also cover Bonjour
+escaping, model defaults, local network settings, and the scanner advertisement and BJNP target for the selected printer.
 
 For the same ARM64 integration suite used in GitHub Actions, build the installer or use a release archive with its
 adjacent checksum file. Docker must be able to run `linux/arm64` containers.
@@ -20,4 +21,7 @@ sh tests/run.sh .build/test-installer/merlin-airprint-canon-mg6100-series-oss-pa
 
 The suite checks archive checksums, the CUPS scheduler and libraries, the installed model, Bonjour metadata, IPP
 submission, and offline rendering through Gutenprint. It uses stubbed ink reports and LPD delivery to verify CUPS
-supply attributes and backend error handling in the container. It needs no router or printer.
+supply attributes and backend error handling in the container. The scanner check uses SANE's software test backend to
+verify that AirSane serves eSCL capabilities, completes a flatbed scan and returns a PNG, and closes its listener on
+shutdown. It also checks that the scanner web interface is disabled.
+The suite needs no router or printer.

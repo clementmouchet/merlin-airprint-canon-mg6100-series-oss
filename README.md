@@ -1,7 +1,8 @@
 # Merlin AirPrint Canon PIXMA MG6100 Series OSS
 
-Share a Wi-Fi Canon PIXMA through an Asuswrt-Merlin router. Apple devices discover the queue over Bonjour, the router
-converts PDF, Apple Raster and JPEG with Debian CUPS and Gutenprint, and the Canon receives the job over LPD.
+Print and scan with a Wi-Fi Canon PIXMA through an Asuswrt-Merlin router. Apple devices discover the print queue over
+Bonjour, the router converts PDF, Apple Raster and JPEG with Debian CUPS and Gutenprint, and the Canon receives the
+job over LPD.
 
 ```mermaid
 flowchart LR
@@ -19,9 +20,11 @@ flowchart LR
     cups -->|"Printer-ready data over LPD"| canon
 ```
 
+AirSane shares the Canon’s flatbed through AirScan. Scan from Image Capture or Preview on a Mac.
+
 The verified hardware is an ASUS RT-AX86U running AArch64 Asuswrt-Merlin 388.13_0 and a Canon PIXMA MG6150.
 The installer discovers Canon MG6100-series LPD advertisements from their Bonjour metadata.
-The MG6150 is the model tested for printing and all six ink levels.
+The MG6150 is the model tested for printing, all six ink levels, and a flatbed scan through macOS Image Capture.
 
 ## CUPS changes
 
@@ -79,8 +82,8 @@ Use `--name` to set the queue’s display name.
 sh install-airprint.sh --router USER@ROUTER --printer PRINTER_HOST_OR_IPV4 --name 'Office printer'
 ```
 
-`--resource` overrides the advertised LPD queue. `--enable-startup` opts into amtm’s existing boot hooks. With manual
-startup, test a PDF and a photo on the iPhone before enabling boot startup.
+`--resource` overrides the advertised LPD queue. The installer enables scanning for the selected Wi-Fi Canon by
+default. Use `--no-scan` for printing only. `--enable-startup` opts into amtm’s existing boot hooks.
 
 When replacing an installation, keep its backup on the router so the installer can reuse the queue ID and UUID. Pass
 `--name` to keep a custom display name. Choose a name distinct from the Canon’s own Bonjour name. For example, use
@@ -95,11 +98,21 @@ physical USB path. In the verified setup, `/opt` resolves to
 
 | Router path                                            | What it contains                                                                                                                                                                                                     |
 |--------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `/opt/var/lib/merlin-airprint/rootfs/`                 | The Debian chroot with CUPS and Gutenprint. Within it, `etc/cups/` holds the CUPS configuration and queue, `var/spool/cups/` holds queued print jobs, and `var/log/cups/` holds logs including `merlin-startup.log`. |
+| `/opt/var/lib/merlin-airprint/rootfs/`                 | The Debian chroot with CUPS, Gutenprint, SANE and AirSane. It contains the print queue, scanner settings and service logs. |
 | `/opt/var/lib/merlin-airprint/queue-name`              | The CUPS queue identifier. Fresh installations use `merlin-airprint`.                                                                                                                                                |
 | `/opt/var/lib/merlin-airprint/mg6150-airprint.service` | The saved Bonjour service definition.                                                                                                                                                                                |
 | `/opt/etc/init.d/S61merlin-airprint`                   | The router’s service helper. With `--enable-startup`, amtm runs it through its existing boot hooks.                                                                                                                  |
 | `/tmp/avahi/services/mg6150-airprint.service`          | The live Bonjour service definition used by Merlin’s Avahi. The helper creates it when publishing the queue and removes it on stop.                                                                                  |
+| `/tmp/avahi/services/mg6150-airscan.service`           | The live scanner advertisement. The helper publishes it when AirSane can reach the Canon. |
+
+## Scan
+
+Keep the Canon powered on and connect your Mac to the router’s main LAN. With a page on the flatbed, open
+**Image Capture** and look under **Shared** for your Canon with a name ending in **(AirScan)**. Select it and click
+**Scan**. In **Preview**, choose **File → Import from Scanner**. [Apple’s Preview guide](https://support.apple.com/guide/preview/prvw28034/mac)
+
+If the printer was off when the bridge started, turn it on and run
+`sh /opt/etc/init.d/S61merlin-airprint start-scanner` on the router. [Scanner troubleshooting](docs/manual-recovery.md#the-scanner-does-not-appear)
 
 ## Operate and recover
 
@@ -113,8 +126,10 @@ sh "$helper" status
 sh "$helper" refresh-supplies
 ```
 
-> Run `sh "$helper" stop` before ejecting the USB stick and `sh "$helper" start` to resume. 
+> Run `sh "$helper" stop` before ejecting the USB stick and `sh "$helper" start` to resume.
 
+These commands control printing and scanning together. To control scanning separately, use
+`sh "$helper" start-scanner` or `sh "$helper" stop-scanner`.
 
 The [manual recovery guide](docs/manual-recovery.md) covers the layout, backups, replacing an existing installation, 
 and boot validation.
@@ -128,9 +143,9 @@ for installation.
 sh uninstall-airprint.sh --router USER@ROUTER
 ```
 
-The uninstaller stops AirPrint and removes its router files, including the Debian print stack, queue, pending jobs,
-logs, and Bonjour advertisement. Add `--purge-backups` to delete the timestamped backups created by the recovery guide
-too. [Uninstallation and backup details](docs/manual-recovery.md#uninstall-the-bridge)
+The uninstaller stops printing and scanning and removes their router files, including the Debian filesystem, print
+queue, pending jobs, logs, and Bonjour advertisements. Add `--purge-backups` to delete the timestamped backups created
+by the recovery guide too. [Uninstallation and backup details](docs/manual-recovery.md#uninstall-the-bridge)
 
 ## Build and publish
 
@@ -142,11 +157,11 @@ sh scripts/build-bundle.sh .build/installer
 ./build-site
 ```
 
-Run `sh tests/run.sh` for the quick configuration and printer discovery checks. Pass the built installer archive to run
-the CUPS, Gutenprint, and ink reporting checks in an isolated ARM64 container. [Test suite](tests/README.md)
+Run `sh tests/run.sh` for quick discovery and configuration checks. Pass the built installer archive to also test
+CUPS, Gutenprint, ink reporting, and eSCL scanner discovery in an isolated ARM64 container. [Test suite](tests/README.md)
 
 GitHub Actions builds and tests the installer on pushes and pull requests. Pushing a `v*` tag runs the same
-checks and archives the matching Debian sources before publishing the installer, sources, and checksums to a GitHub
+checks and archives the matching Debian and AirSane sources before publishing the installer, sources, and checksums to a GitHub
 Release.
 
 Set the repository’s Pages source to **GitHub Actions** in **Settings → Pages**.

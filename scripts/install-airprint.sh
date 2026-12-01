@@ -9,7 +9,8 @@ Usage: sh install-airprint.sh --router USER@HOST [options]
   --name DISPLAY_NAME    Set the name shown in the AirPrint picker
   --resource LPD_QUEUE   Override the advertised LPD queue, usually auto
   --archive PATH         Use this Debian ARM64 archive and its .sha256 sidecar
-  --enable-startup       Start AirPrint automatically through existing amtm hooks
+  --no-scan              Install AirPrint without the AirScan service
+  --enable-startup       Start the services automatically through existing amtm hooks
   --help                 Show this help
 
 Connect to the router over LAN SSH with a verified host key and key-based login.
@@ -30,6 +31,7 @@ printer_model=
 printer_product=
 archive=
 startup=no
+scan=yes
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --router|--printer|--name|--resource|--archive)
@@ -44,6 +46,7 @@ while [ "$#" -gt 0 ]; do
             shift 2
             ;;
         --enable-startup) startup=yes; shift ;;
+        --no-scan) scan=no; shift ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; fail "Unknown option: $1" ;;
     esac
@@ -160,7 +163,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/merlin-airprint-install.XXXXXX")
 trap 'rm -f "$work/site" "$work/upload.tar"; rmdir "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 printf '%s\n' "$printer_ip" "$display_name" "$resource" "$archive_name" "$startup" \
-    "$printer_model" "$printer_product" > "$work/site"
+    "$printer_model" "$printer_product" "$scan" > "$work/site"
 COPYFILE_DISABLE=1 tar -cf "$work/upload.tar" -C "$bundle" config scripts \
     -C "$work" site -C "$archive_dir" "$archive_name" "$archive_name.sha256"
 
