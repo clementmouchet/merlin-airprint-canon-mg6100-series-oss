@@ -1,0 +1,23 @@
+#!/bin/sh
+
+# The scheduler calls the backend with no arguments for discovery.
+[ "$#" -gt 0 ] || exit 0
+
+case "${DEVICE_URI-}" in
+    canon-lpd://*) DEVICE_URI=lpd://${DEVICE_URI#canon-lpd://} ;;
+    *)
+        printf '%s\n' 'ERROR: Expected a canon-lpd device URI.' >&2
+        exit 1
+        ;;
+esac
+export DEVICE_URI
+
+/usr/lib/cups/backend/lpd "$@" || exit "$?"
+
+# The filter handles ReportLevels command jobs. Banner pages need no refresh.
+case "${CONTENT_TYPE-}:${CUPS_FILETYPE-}" in
+    application/vnd.cups-command:*|*:job-sheet) ;;
+    *) /usr/lib/cups/filter/canon-ink-levels --after-print || : ;;
+esac
+
+exit 0

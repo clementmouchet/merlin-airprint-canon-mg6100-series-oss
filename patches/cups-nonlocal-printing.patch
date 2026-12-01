@@ -1,0 +1,27 @@
+Restore shared printing for non-local users on Debian Bookworm 2.4.2-3+deb12u10.
+
+Backports the scheduler changes from OpenPrinting CUPS:
+  6d97ee39fedf12a7a5429a74f4156ef9bb67f562 (issue #1555)
+  849fba7d7a1144e48d45c5e6ba2504765912ece0 (issue #1557)
+
+--- a/scheduler/auth.c
++++ b/scheduler/auth.c
+@@ -1831,7 +1831,8 @@
+ 	 name = (char *)cupsArrayNext(best->names))
+     {
+       if (!_cups_strcasecmp(name, "@OWNER") && owner &&
+-          !strcmp(pw->pw_name, ownername))
++          ((pw && !strcmp(pw->pw_name, ownername)) ||
++           (!pw && type == CUPSD_AUTH_NONE && !_cups_strcasecmp(username, ownername))))
+ 	return (HTTP_OK);
+       else if (!_cups_strcasecmp(name, "@SYSTEM"))
+       {
+@@ -1844,6 +1845,8 @@
+       }
+       else if (pw && !strcmp(pw->pw_name, name))
+         return (HTTP_OK);
++      else if (!pw && type == CUPSD_AUTH_NONE && !_cups_strcasecmp(username, name))
++	return (HTTP_OK);
+     }
+ 
+     for (name = (char *)cupsArrayFirst(best->names);

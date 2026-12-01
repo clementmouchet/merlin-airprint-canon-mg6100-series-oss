@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1" name="viewport">
+  <meta content="Print to a Wi-Fi Canon PIXMA MG6100-series printer from iPhone, iPad, or Mac using an Asuswrt-Merlin router."
+        name="description">
+  <title>@PROJECT_NAME@</title>
+  <link href="site.css" rel="stylesheet">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="shell nav-inner">
+    <a aria-current="page" class="brand" href="./">@PROJECT_NAME@</a>
+    <nav aria-label="Main navigation">
+      <a href="#downloads">Downloads</a>
+      <a href="guide.html">Install guide</a>
+      <a href="#projects">Open source</a>
+      <a href="licences.html">Licences</a>
+      <a href="@REPOSITORY_URL@">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <section aria-labelledby="title" class="hero shell">
+    <div>
+      <h1 id="title">AirPrint via your router</h1>
+      <p class="lead">Print to a Wi-Fi Canon PIXMA MG6100-series printer from the native Print menu on your iPhone,
+        iPad, or Mac. Your Asuswrt-Merlin router hosts the queue, no drivers needed.</p>
+      <div class="actions">
+        <a class="button primary" href="#downloads">Get the installer</a>
+        <a class="button" href="guide.html">Read the install guide</a>
+      </div>
+      <p class="compatibility">Verified on ASUS RT-AX86U with Canon PIXMA MG6150</p>
+    </div>
+
+    <figure class="print-path">
+      <figcaption>How a print job travels</figcaption>
+      <img src="print-path.svg" width="440" height="480"
+           alt="Apple devices find the router’s queue through Bonjour and send jobs over IPP. CUPS and Gutenprint convert each job for delivery to the Canon PIXMA over LPD.">
+    </figure>
+  </section>
+
+  <section aria-labelledby="downloads-title" class="band" id="downloads">
+    <div class="shell">
+      <h2 id="downloads-title">Downloads</h2>
+      <p class="section-lead">The installer includes the ARM64 Debian print stack, ink level reporting, and direct
+        access to the Canon’s webpage from the AirPrint queue.</p>
+      <div class="actions">
+        <a class="button primary" href="@REPOSITORY_URL@/releases/latest/download/@PROJECT_SLUG@-patched.tar.gz">
+          Download installer</a>
+        <a aria-label="Installer SHA-256 checksum"
+           href="@REPOSITORY_URL@/releases/latest/download/@PROJECT_SLUG@-patched.tar.gz.sha256">SHA-256</a>
+      </div>
+      <p class="release-link"><a href="@REPOSITORY_URL@/releases">All GitHub releases</a> <span
+        aria-hidden="true">·</span> <a href="guide.html#requirements">Installation requirements</a></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="day-to-day" class="shell details">
+    <h2 id="day-to-day">Using the bridge</h2>
+    <dl>
+      <div>
+        <dt>Print documents and photos</dt>
+        <dd>The router converts PDF, Apple Raster and JPEG to Canon print data.</dd>
+      </div>
+      <div>
+        <dt>Find the right queue</dt>
+        <dd>The queue location includes <code>via</code> followed by the router name.</dd>
+      </div>
+      <div>
+        <dt>Read ink estimates</dt>
+        <dd>Refresh the six tank estimates with the router helper, then look for Supply Levels in macOS Print Center.
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section aria-labelledby="projects-title" class="shell projects" id="projects">
+    <div class="projects-copy">
+      <h2 id="projects-title">Open-source projects inside the bridge</h2>
+      <p>Debian Bookworm provides the ARM64 userspace for the print stack. On a Mac, select your saved AirPrint printer
+        in Print Center and open <strong>Printer Info</strong>. The <strong>Model</strong> field lists the print
+        components and versions on your router.</p>
+      <figure class="projects-screenshot">
+        <a href="images/printer-info.png" aria-label="Open the full-size Printer Info screenshot">
+          <img src="images/printer-info.png" width="2024" height="1204" loading="lazy"
+               alt="macOS Printer Info showing the saved AirPrint printer and its print stack versions in the Model field.">
+        </a>
+        <figcaption>Printer Info on macOS</figcaption>
+      </figure>
+      <p><a href="licences.html">Third-party licences and source notices</a></p>
+    </div>
+    <div>
+      <dl class="project-list">
+        <div>
+          <dt><a href="https://openprinting.github.io/cups/">OpenPrinting CUPS</a><span>2.4.2</span></dt>
+          <dd>Hosts the AirPrint queue and sends jobs to the Canon over LPD.</dd>
+        </div>
+        <div>
+          <dt><a href="https://github.com/OpenPrinting/cups-filters">cups-filters</a><span>1.28.17</span></dt>
+          <dd>Converts incoming documents and images for the print driver.</dd>
+        </div>
+        <div>
+          <dt><a href="https://gimp-print.sourceforge.io/">Gutenprint</a><span>5.3.4</span></dt>
+          <dd>Renders jobs in the Canon’s print format.</dd>
+        </div>
+        <div>
+          <dt><a href="https://ghostscript.com/">Ghostscript</a><span>10.0.0</span></dt>
+          <dd>Rasterizes jobs that need PDF or PostScript processing.</dd>
+        </div>
+      </dl>
+      <p class="projects-note">For exact Debian package versions,
+        see <code>debian-packages.tsv</code> in your installer bundle.</p>
+      <p class="projects-note">The router firmware’s Avahi service advertises the AirPrint queue over Bonjour.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="shell nav-inner">
+    <small>@PROJECT_NAME@</small>
+    <a href="licences.html">Project and third-party licences</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,37 @@
+--- a/scheduler/ipp.c
++++ b/scheduler/ipp.c
+@@ -5004,8 +5004,32 @@
+ 
+   if (!ra || cupsArrayFind(ra, "printer-more-info"))
+   {
+-    httpAssembleURIf(HTTP_URI_CODING_ALL, uri, sizeof(uri), is_encrypted ? "https" : "http", NULL, con->clientname, con->clientport, (printer->type & CUPS_PRINTER_CLASS) ? "/classes/%s" : "/printers/%s", printer->name);
+-    ippAddString(con->response, IPP_TAG_PRINTER, IPP_TAG_URI, "printer-more-info", NULL, uri);
++    const char *webpage = cupsGetOption("merlin-printer-webpage", printer->num_options, printer->options);
++
++    if (webpage)
++    {
++      char scheme[32], username[HTTP_MAX_HOST], host[HTTP_MAX_HOST], resource[HTTP_MAX_URI];
++      int port;
++      const unsigned char *ch = (const unsigned char *)webpage;
++
++      while (*ch > ' ' && *ch < 127)
++        ch ++;
++
++      if (*ch || strlen(webpage) >= HTTP_MAX_URI ||
++          httpSeparateURI(HTTP_URI_CODING_NONE, webpage, scheme, sizeof(scheme), username,
++                          sizeof(username), host, sizeof(host), &port, resource,
++                          sizeof(resource)) != HTTP_URI_STATUS_OK ||
++          (_cups_strcasecmp(scheme, "http") && _cups_strcasecmp(scheme, "https")) ||
++          username[0] || !host[0] || port < 1 || port > 65535 || resource[0] != '/')
++        webpage = NULL;
++    }
++
++    if (!webpage)
++    {
++      httpAssembleURIf(HTTP_URI_CODING_ALL, uri, sizeof(uri), is_encrypted ? "https" : "http", NULL, con->clientname, con->clientport, (printer->type & CUPS_PRINTER_CLASS) ? "/classes/%s" : "/printers/%s", printer->name);
++      webpage = uri;
++    }
++    ippAddString(con->response, IPP_TAG_PRINTER, IPP_TAG_URI, "printer-more-info", NULL, webpage);
+   }
+ 
+   if (!ra || cupsArrayFind(ra, "printer-op-policy"))

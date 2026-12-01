@@ -1,0 +1,105 @@
+name: Build Merlin AirPrint Canon MG6100 Series OSS installer
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merlin-airprint-canon-mg6100-series-oss-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    name: Build ARM64 installer
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build installer and checksum
+        run: |
+          test "$(uname -m)" = aarch64
+          sh scripts/build-bundle.sh "$RUNNER_TEMP/airprint-artifact"
+
+      - name: Test the installer and CUPS runtime
+        run: sh tests/run.sh "$RUNNER_TEMP/airprint-artifact/merlin-airprint-canon-mg6100-series-oss-patched.tar.gz"
+
+      - name: Upload verified installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: merlin-airprint-canon-mg6100-series-oss-patched
+          path: ${{ runner.temp }}/airprint-artifact/
+          if-no-files-found: error
+          compression-level: 0
+
+  source:
+    name: Archive exact Debian sources
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the verified installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: merlin-airprint-canon-mg6100-series-oss-patched
+          path: ${{ runner.temp }}/installers
+
+      - name: Fetch and archive matching Debian source packages
+        run: sh scripts/build-source-companion.sh "$RUNNER_TEMP/installers" "$RUNNER_TEMP/source-artifact"
+
+      - name: Upload Debian source companion
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: merlin-airprint-canon-mg6100-series-oss-debian-source
+          path: ${{ runner.temp }}/source-artifact/
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish versioned installer and source companion
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [ build, source ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the verified installer
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: merlin-airprint-canon-mg6100-series-oss-patched
+          path: ${{ runner.temp }}/release
+
+      - name: Download the Debian source companion
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: merlin-airprint-canon-mg6100-series-oss-debian-source
+          path: ${{ runner.temp }}/release
+
+      - name: Create release from tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          project=merlin-airprint-canon-mg6100-series-oss
+          installer="$project-patched.tar.gz"
+          source="$project-debian-source.tar.gz"
+          sha256sum -c "$installer.sha256" "$source.sha256"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            "$installer" "$installer.sha256" "$source" "$source.sha256"

@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!patches/
+!patches/cups-nonlocal-printing.patch
+!patches/cups-printer-webpage.patch
+!patches/cups-supply-description.patch

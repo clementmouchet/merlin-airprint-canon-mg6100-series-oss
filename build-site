@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+if [ "$#" -gt 1 ]; then
+    printf 'Usage: %s [output-directory]\n' "$0" >&2
+    exit 2
+fi
+
+output=${1:-.build/site}
+case "$output" in
+    /*) ;;
+    *) output="$PWD/$output" ;;
+esac
+
+cd -- "$(dirname -- "$0")"
+project_slug=merlin-airprint-canon-mg6100-series-oss
+project_name='Merlin AirPrint Canon MG6100 Series OSS'
+repository=${GITHUB_REPOSITORY:-clementmouchet/$project_slug}
+if [[ ! "$repository" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*/[a-zA-Z0-9_.-]+$ ]]; then
+    printf 'Expected GITHUB_REPOSITORY in owner/repository format.\n' >&2
+    exit 2
+fi
+
+mkdir -p "$output/images"
+for page in index.html guide.html licences.html; do
+    sed -e "s|@REPOSITORY_URL@|https://github.com/$repository|g" \
+        -e "s|@PROJECT_SLUG@|$project_slug|g" \
+        -e "s|@PROJECT_NAME@|$project_name|g" "site/$page" > "$output/$page"
+done
+cp site/site.css site/print-path.svg "$output/"
+cp docs/screenshots/printer-info.png "$output/images/"
+cp LICENSE "$output/LICENSE.txt"
+cp THIRD-PARTY-NOTICES.md "$output/THIRD-PARTY-NOTICES.txt"
+printf 'Built %s\n' "$output"

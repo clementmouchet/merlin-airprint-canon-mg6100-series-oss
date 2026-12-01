@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1" name="viewport">
+  <meta content="Install @PROJECT_NAME@ on an Asuswrt-Merlin router and discover a Canon PIXMA printer over Bonjour."
+        name="description">
+  <title>Install guide · @PROJECT_NAME@</title>
+  <link href="site.css" rel="stylesheet">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="shell nav-inner">
+    <a class="brand" href="./">@PROJECT_NAME@</a>
+    <nav aria-label="Main navigation">
+      <a href="./#downloads">Downloads</a>
+      <a aria-current="page" href="guide.html">Install guide</a>
+      <a href="licences.html">Licences</a>
+      <a href="@REPOSITORY_URL@">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="prose shell" id="main" tabindex="-1">
+  <h1>Install @PROJECT_NAME@</h1>
+  <p class="lead">Run the installer from a Mac or Linux computer on the router’s main LAN. It uses SSH to install the
+    bundled Debian print stack on an existing Entware volume.</p>
+
+  <section aria-labelledby="requirements-title" id="requirements">
+    <h2 id="requirements-title">What you need</h2>
+    <ul>
+      <li>An AArch64 Asuswrt-Merlin router with LAN-only SSH, JFFS custom scripts and Entware on a mounted ext4 USB
+        drive.
+      </li>
+      <li>A Canon PIXMA MG6100-series printer with LPR and Bonjour service advertising enabled. The MG6150 is the tested
+        model.
+      </li>
+      <li>SSH key access to the router and its verified host key on the installation computer. Automatic printer
+        discovery uses <code>ippfind</code>, included in macOS and available in the Linux CUPS IPP utilities.
+      </li>
+    </ul>
+    <p>Use amtm to prepare the USB volume and install Entware if needed. Formatting erases the selected drive. <a
+      href="https://github.com/Asuswrt-Merlin/asuswrt-merlin.ng/wiki/Entware">Merlin Entware guide</a></p>
+  </section>
+
+  <section aria-labelledby="download-title" id="download">
+    <h2 id="download-title">Download and run</h2>
+    <p>Get the installer and its SHA-256 file from the <a href="./#downloads">downloads page</a>. Save them in the
+      same folder and replace <code>USER@ROUTER</code> with your router’s SSH destination.</p>
+    <pre><code>shasum -a 256 -c @PROJECT_SLUG@-patched.tar.gz.sha256
+tar -xzf @PROJECT_SLUG@-patched.tar.gz
+cd @PROJECT_SLUG@-patched
+sh install-airprint.sh --router USER@ROUTER</code></pre>
+    <p>On Linux, <code>sha256sum -c</code> also verifies the checksum file. If discovery is ambiguous or Bonjour
+      advertising is unavailable, pass <code>--printer HOST_OR_IP</code> to select the Canon. Use <code>--name
+        DISPLAY_NAME</code> to override the AirPrint name or <code>--resource LPD_QUEUE</code> to override the LPD
+      queue.</p>
+    <p>The installer checks the USB volume, sets up the queue and publishes it through Merlin’s existing Avahi service.
+      Opt into amtm startup with <code>--enable-startup</code>.</p>
+  </section>
+
+  <section aria-labelledby="verify-title" id="verify">
+    <h2 id="verify-title">Verify printing</h2>
+    <p>Open the Print menu on an iPhone, iPad or Mac on the main LAN. Select the advertised queue and print a PDF and a
+      photo. Its location includes <code>via</code> followed by the router name.</p>
+    <p>The queue stores the printer address resolved at install time. A DHCP reservation keeps that address stable. For
+      supply refresh, service control or recovery of an existing bridge, see the <a href="@REPOSITORY_URL@#readme">project
+        README</a>.</p>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="shell nav-inner"><small>@PROJECT_NAME@</small><a href="licences.html">Project and third-party licences</a>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,30 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name>@DISPLAY_NAME@</name>
+  <service>
+    <type>_ipp._tcp</type>
+    <subtype>_universal._sub._ipp._tcp</subtype>
+    <port>631</port>
+    <txt-record>txtvers=1</txt-record>
+    <txt-record>qtotal=1</txt-record>
+    <txt-record>rp=printers/@CUPS_QUEUE@</txt-record>
+    <txt-record>ty=@PRINTER_MODEL@</txt-record>
+    <txt-record>product=@PRINTER_PRODUCT@</txt-record>
+    <txt-record>note=@PRINTER_LOCATION@</txt-record>
+    <txt-record>adminurl=@PRINTER_WEB@</txt-record>
+    <txt-record>printer-state=3</txt-record>
+    <txt-record>printer-type=@PRINTER_TYPE@</txt-record>
+    <txt-record>air=none</txt-record>
+    <txt-record>pdl=application/pdf,image/urf,image/jpeg</txt-record>
+    <txt-record>URF=@PRINTER_URF@</txt-record>
+    <txt-record>UUID=@PRINTER_UUID@</txt-record>
+    <txt-record>Color=T</txt-record>
+    <txt-record>Duplex=T</txt-record>
+    <txt-record>kind=document,photo</txt-record>
+  </service>
+  <service>
+    <type>_printer._tcp</type>
+    <port>0</port>
+  </service>
+</service-group>

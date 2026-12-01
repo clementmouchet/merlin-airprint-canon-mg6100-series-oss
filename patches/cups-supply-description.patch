@@ -1,0 +1,28 @@
+--- a/scheduler/printers.c
++++ b/scheduler/printers.c
+@@ -2203,15 +2203,17 @@
+ 
+   if (!strcmp(name, "marker-names"))
+   {
+-    ipp_attribute_t *supply_desc = ippFindAttribute(p->attrs, "printer-supply-description", IPP_TAG_TEXT);
+-					/* printer-supply-description attribute */
+-
++    ipp_attribute_t *supply_desc;		/* printer-supply-description attribute */
++
++    while ((supply_desc = ippFindAttribute(p->attrs, "printer-supply-description", IPP_TAG_ZERO)) != NULL)
++      ippDeleteAttribute(p->attrs, supply_desc);
++
++    supply_desc = ippAddStrings(p->attrs, IPP_TAG_PRINTER, IPP_TAG_TEXT, "printer-supply-description", count, NULL, NULL);
+     if (supply_desc != NULL)
+-      ippDeleteAttribute(p->attrs, supply_desc);
+-
+-    supply_desc = ippCopyAttribute(p->attrs, attr, 0);
+-    ippSetName(p->attrs, &supply_desc, "printer-supply-description");
+-    ippSetValueTag(p->attrs, &supply_desc, IPP_TAG_TEXT);
++    {
++      for (i = 0; i < count; i ++)
++        ippSetString(p->attrs, &supply_desc, i, ippGetString(attr, i, NULL));
++    }
+   }
+   else if (!strcmp(name, "marker-colors") || !strcmp(name, "marker-levels") || !strcmp(name, "marker-types"))
+   {
