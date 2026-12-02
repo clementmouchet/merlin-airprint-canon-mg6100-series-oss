@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1" name="viewport">
+  <meta content="Install Merlin AirPrint Canon MG6100 Series OSS on an Asuswrt-Merlin router for AirPrint and native macOS scanning."
+        name="description">
+  <title>Install guide · Merlin AirPrint Canon MG6100 Series OSS</title>
+  <link href="site.css" rel="stylesheet">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="shell nav-inner">
+    <a class="brand" href="./">Merlin AirPrint Canon MG6100 Series OSS</a>
+    <nav aria-label="Main navigation">
+      <a href="./#downloads">Downloads</a>
+      <a aria-current="page" href="guide.html">Install guide</a>
+      <a href="licences.html">Licences</a>
+      <a href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="prose shell" id="main" tabindex="-1">
+  <h1>Install Merlin AirPrint Canon MG6100 Series OSS</h1>
+  <p class="lead">Run the installer from a Mac or Linux computer on the router’s main LAN. It uses SSH to install the
+    bundled Debian print and scan stack on an existing Entware volume.</p>
+
+  <section aria-labelledby="requirements-title" id="requirements">
+    <h2 id="requirements-title">What you need</h2>
+    <ul>
+      <li>An AArch64 Asuswrt-Merlin router with LAN-only SSH, JFFS custom scripts and Entware on a mounted ext4 USB
+        drive.
+      </li>
+      <li>A Canon PIXMA MG6100-series printer with LPR and Bonjour service advertising enabled. The MG6150 is the tested
+        model.
+      </li>
+      <li>SSH key access to the router and its verified host key on the installation computer. Automatic printer
+        discovery uses <code>ippfind</code>, included in macOS and available in the Linux CUPS IPP utilities.
+      </li>
+    </ul>
+    <p>Use amtm to prepare the USB volume and install Entware if needed. Formatting erases the selected drive. <a
+      href="https://github.com/Asuswrt-Merlin/asuswrt-merlin.ng/wiki/Entware">Merlin Entware guide</a></p>
+  </section>
+
+  <section aria-labelledby="download-title" id="download">
+    <h2 id="download-title">Download and run</h2>
+    <p>Get the installer and its SHA-256 file from the <a href="./#downloads">downloads page</a>. Save them in the
+      same folder and replace <code>USER@ROUTER</code> with your router’s SSH destination.</p>
+    <pre><code>shasum -a 256 -c merlin-airprint-canon-mg6100-series-oss-patched.tar.gz.sha256
+tar -xzf merlin-airprint-canon-mg6100-series-oss-patched.tar.gz
+cd merlin-airprint-canon-mg6100-series-oss-patched
+sh install-airprint.sh --router USER@ROUTER</code></pre>
+    <p>On Linux, <code>sha256sum -c</code> also verifies the checksum file. If discovery is ambiguous or Bonjour
+      advertising is unavailable, pass <code>--printer HOST_OR_IP</code> to select the Canon. Use <code>--name
+        DISPLAY_NAME</code> to override the AirPrint name or <code>--resource LPD_QUEUE</code> to override the LPD
+      queue.</p>
+    <p>The installer checks the USB volume and shares the selected Wi-Fi printer and scanner through Merlin’s Avahi
+      service. Use <code>--no-scan</code> for printing only. Opt into amtm startup with <code>--enable-startup</code>.</p>
+  </section>
+
+  <section aria-labelledby="verify-title" id="verify">
+    <h2 id="verify-title">Verify printing</h2>
+    <p>Open the Print menu on an iPhone, iPad or Mac on the main LAN. Select the advertised queue and print a PDF and a
+      photo. Its location includes <code>via</code> followed by the router name.</p>
+    <p>The queue stores the printer address resolved at install time. A DHCP reservation keeps that address stable. For
+      supply refresh, service control or recovery of an existing bridge, see the <a href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss#readme">project
+        README</a>.</p>
+  </section>
+
+  <section aria-labelledby="scan-title" id="scan">
+    <h2 id="scan-title">Scan a page</h2>
+    <ol>
+      <li>Turn on the Canon, connect your Mac to the router’s main LAN, and place a page on the flatbed.</li>
+      <li>Open <strong>Image Capture</strong> and look under <strong>Shared</strong> for your Canon with a name
+        ending in <strong>(AirScan)</strong>.</li>
+      <li>Choose where to save the image and click <strong>Scan</strong>. Use <strong>Show Details</strong> for
+        resolution, paper size and format.</li>
+    </ol>
+    <p>In <strong>Preview</strong>, choose <strong>File → Import from Scanner</strong>. <a
+      href="https://support.apple.com/guide/preview/prvw28034/mac">Apple’s Preview guide</a></p>
+    <p>If the Canon was off when the bridge started, turn it on and run the following command on the router.</p>
+    <pre><code>sh /opt/etc/init.d/S61merlin-airprint start-scanner</code></pre>
+    <p><a href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss/blob/main/docs/manual-recovery.md#the-scanner-does-not-appear">Scanner troubleshooting</a></p>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="shell nav-inner"><small>Merlin AirPrint Canon MG6100 Series OSS</small><a href="licences.html">Project and third-party licences</a>
+  </div>
+</footer>
+</body>
+</html>

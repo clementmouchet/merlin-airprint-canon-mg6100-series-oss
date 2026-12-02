@@ -5,7 +5,7 @@ on:
     branches: [ main ]
     paths:
       - 'site/**'
-      - 'build-site'
+      - '.github/scripts/build-site'
       - 'docs/screenshots/printer-info.png'
       - 'LICENSE'
       - 'THIRD-PARTY-NOTICES.md'
@@ -13,7 +13,7 @@ on:
   pull_request:
     paths:
       - 'site/**'
-      - 'build-site'
+      - '.github/scripts/build-site'
       - 'docs/screenshots/printer-info.png'
       - 'LICENSE'
       - 'THIRD-PARTY-NOTICES.md'
@@ -38,12 +38,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: ./build-site
+      - run: ./.github/scripts/build-site
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           name: ${{ env.PAGES_ARTIFACT_NAME }}
-          path: .build/site
+          path: build/site
 
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

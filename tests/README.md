@@ -14,9 +14,9 @@ For the same ARM64 integration suite used in GitHub Actions, build the installer
 adjacent checksum file. Docker must be able to run `linux/arm64` containers.
 
 ```sh
-mkdir -p .build
-sh scripts/build-bundle.sh .build/test-installer
-sh tests/run.sh .build/test-installer/merlin-airprint-canon-mg6100-series-oss-patched.tar.gz
+mkdir -p build
+sh scripts/build-bundle.sh build/test-installer
+sh tests/run.sh build/test-installer/merlin-airprint-canon-mg6100-series-oss-patched.tar.gz
 ```
 
 The suite checks archive checksums, the CUPS scheduler and libraries, the installed model, Bonjour metadata, IPP

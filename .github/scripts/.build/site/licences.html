@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1" name="viewport">
+  <meta content="The Merlin AirPrint Canon MG6100 Series OSS MIT licence and bundled third-party software notices." name="description">
+  <title>Licences · Merlin AirPrint Canon MG6100 Series OSS</title>
+  <link href="site.css" rel="stylesheet">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="shell nav-inner">
+    <a class="brand" href="./">Merlin AirPrint Canon MG6100 Series OSS</a>
+    <nav aria-label="Main navigation">
+      <a href="./#downloads">Downloads</a>
+      <a href="guide.html">Install guide</a>
+      <a aria-current="page" href="licences.html">Licences</a>
+      <a href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="prose shell" id="main" tabindex="-1">
+  <h1>Project and third-party licences</h1>
+  <p class="lead">The original integration code uses the MIT licence. The print stack, scanning stack, and firmware components
+    retain their respective licences.</p>
+  <p class="actions"><a class="button primary" href="LICENSE.txt">Read the MIT licence</a> <a class="button"
+                                                                                              href="THIRD-PARTY-NOTICES.txt">Read
+    third-party notices</a></p>
+
+  <section aria-labelledby="components">
+    <h2 id="components">Print stack, scanning stack, and firmware</h2>
+    <ul class="component-list">
+      <li><a href="https://www.debian.org/">Debian</a> supplies the ARM64 userspace and packages.</li>
+      <li><a href="https://openprinting.github.io/cups/">CUPS</a> hosts the IPP queue and sends Canon output using LPD.
+      </li>
+      <li><a href="https://github.com/OpenPrinting/cups-filters">cups-filters</a> and <a
+        href="https://ghostscript.com/">Ghostscript</a> process documents and images.
+      </li>
+      <li><a href="https://gimp-print.sourceforge.io/">Gutenprint</a> renders jobs for the Canon driver.</li>
+      <li><a href="https://sane-project.gitlab.io/website/">SANE</a> controls the Canon scanner, and <a
+        href="https://github.com/SimulPiscator/AirSane">AirSane</a> serves scans over the network.</li>
+      <li><a href="https://www.asuswrt-merlin.net/">Asuswrt-Merlin</a> supplies the router firmware and its <a
+        href="https://avahi.org/">Avahi</a> service publishes the Bonjour record.
+      </li>
+      <li><a href="https://entware.net/">Entware</a> supplies the USB mount integration.</li>
+    </ul>
+    <p>The full notices list applicable licences and source locations. The Debian filesystem carries package copyright
+      files in <code>/usr/share/doc/</code>. <a href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss/blob/main/THIRD-PARTY-NOTICES.md">Read the
+        formatted notices on GitHub</a></p>
+    <p><a href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss/releases/latest/download/merlin-airprint-canon-mg6100-series-oss-debian-source.tar.gz">Download matching Debian, AirSane, and SANE
+      sources</a> · <a aria-label="Source archive SHA-256 checksum"
+                       href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss/releases/latest/download/merlin-airprint-canon-mg6100-series-oss-debian-source.tar.gz.sha256">SHA-256</a></p>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="shell nav-inner"><small>Merlin AirPrint Canon MG6100 Series OSS</small><a href="https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss">Source on GitHub</a></div>
+</footer>
+</body>
+</html>

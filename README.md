@@ -152,9 +152,9 @@ by the recovery guide too. [Uninstallation and backup details](docs/manual-recov
 Build the installer using Docker with ARM64 support. Use a new output directory.
 
 ```sh
-mkdir -p .build
-sh scripts/build-bundle.sh .build/installer
-./build-site
+mkdir -p build
+sh scripts/build-bundle.sh build/installer
+./.github/scripts/build-site
 ```
 
 Run `sh tests/run.sh` for quick discovery and configuration checks. Pass the built installer archive to also test

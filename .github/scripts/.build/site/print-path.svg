@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="480" viewBox="0 0 440 480" role="img"
+     aria-labelledby="title description">
+  <title id="title">How a print job travels</title>
+  <desc id="description">
+    The Apple device discovers the router’s AirPrint queue over Bonjour and sends a PDF, Apple Raster, or JPEG job
+    over IPP. Debian CUPS and Gutenprint convert the job and send it over LPD to the Wi-Fi Canon PIXMA.
+  </desc>
+
+  <style>
+    svg {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    .name {
+      fill: #151f32;
+      font-size: 24px;
+      font-weight: 720;
+      letter-spacing: -0.7px;
+    }
+    .detail {
+      fill: #4b5970;
+      font-size: 18px;
+    }
+    .protocol {
+      fill: #0758ae;
+      font-size: 19px;
+      font-weight: 700;
+    }
+    .track { fill: #eff5fd; }
+    .dot { fill: #c3d6ef; }
+    .shadow { fill: #123363; opacity: 0.14; }
+    .link {
+      fill: none;
+      stroke: #3b76bd;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .discovery { stroke-dasharray: 4 5; }
+    .arrow { fill: #3b76bd; }
+    .tag { fill: #ffffff; stroke: #c3d6ef; }
+    .tag-text {
+      fill: #0758ae;
+      font-size: 16px;
+      font-weight: 680;
+    }
+    @media (prefers-color-scheme: dark) {
+      .name { fill: #f2f6ff; }
+      .detail { fill: #bac6d9; }
+      .protocol, .tag-text { fill: #a6cfff; }
+      .track { fill: #192538; }
+      .dot { fill: #3b5271; }
+      .shadow { fill: #090f1b; }
+      .link { stroke: #8abcf9; }
+      .arrow { fill: #8abcf9; }
+      .tag { fill: #263a56; stroke: #3b5271; }
+    }
+  </style>
+
+  <defs>
+    <pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse">
+      <circle class="dot" cx="7.5" cy="7.5" r="1"/>
+    </pattern>
+    <linearGradient id="screen" x2="0.85" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#e3f5ff"/>
+      <stop offset="1" stop-color="#80bdf7"/>
+    </linearGradient>
+    <linearGradient id="case" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#526987"/>
+      <stop offset="1" stop-color="#283850"/>
+    </linearGradient>
+    <linearGradient id="top" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#a7bdd4"/>
+      <stop offset="1" stop-color="#6884a6"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e4effc"/>
+    </linearGradient>
+    <marker id="head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path class="arrow" d="M0 0 7 3.5 0 7 1.75 3.5Z"/>
+    </marker>
+  </defs>
+
+  <rect class="track" x="10" y="7" width="190" height="466" rx="28"/>
+  <rect x="10" y="7" width="190" height="466" rx="28" fill="url(#dots)" opacity="0.68"/>
+
+  <g>
+    <path class="link" d="M111 137v69" marker-end="url(#head)"/>
+    <path class="link" d="M111 291v76" marker-end="url(#head)"/>
+    <path class="link discovery" d="M51 254H41Q26 254 26 239v-95q0-13 10-19" marker-end="url(#head)"/>
+    <rect class="tag" x="16" y="169" width="82" height="29" rx="14.5"/>
+    <text class="tag-text" x="57" y="189" text-anchor="middle">Bonjour</text>
+  </g>
+
+  <g aria-hidden="true">
+    <ellipse class="shadow" cx="111" cy="126" rx="83" ry="6"/>
+    <rect x="54" y="33" width="116" height="80" rx="8" fill="#22324b" stroke="#152137" stroke-width="2"/>
+    <rect x="59" y="39" width="106" height="67" rx="4" fill="url(#screen)"/>
+    <path d="M60 94l22-20 17 12 26-27 25 13 14-8v41H60Z" fill="#5299dd" opacity=".36"/>
+    <rect x="84" y="49" width="55" height="46" rx="5" fill="#fff" opacity=".94"/>
+    <path d="M84 58h55M91 68h27m-27 7h36" fill="none" stroke="#9bb8d9" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="90" cy="53.5" r="1.35" fill="#5b9be0"/>
+    <rect x="114" y="82" width="18" height="6.5" rx="3" fill="#2268b6"/>
+    <path d="M54 106h116l11 11v3q0 4-5 4H49q-5 0-5-4v-3Z" fill="url(#top)" stroke="#354c6b"
+          stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M45 117h135m-79-4h28" stroke="#d5e4f5" stroke-width="1.7" stroke-linecap="round"/>
+    <rect x="148" y="62" width="39" height="57" rx="6" fill="#23344f" stroke="#152137" stroke-width="1.7"/>
+    <rect x="152" y="67" width="31" height="46" rx="2.5" fill="url(#screen)"/>
+    <path d="M152 102l9-13 9 6 13-18v36h-31Z" fill="#5299dd" opacity=".65"/>
+    <path d="M164 116h7" stroke="#91b3d7" stroke-width="1.25" stroke-linecap="round"/>
+    <rect x="34" y="71" width="30" height="54" rx="6" fill="#23344f" stroke="#152137" stroke-width="1.8"/>
+    <rect x="38" y="76" width="22" height="43" rx="3" fill="url(#screen)"/>
+    <path d="M44 111h10M45 79h8" stroke="#447bb8" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M45 87h6l3 3v15h-9Z" fill="#fff"/>
+    <path d="M48 93h3m-3 4h3m-3 4h3" stroke="#5997d7" stroke-width="1.15" stroke-linecap="round"/>
+  </g>
+
+  <g aria-hidden="true">
+    <ellipse class="shadow" cx="111" cy="279" rx="86" ry="7"/>
+    <path d="M58 242l-7-23m103 23 7-23" fill="none" stroke="#263951" stroke-width="6" stroke-linecap="round"/>
+    <path d="M58 239l-5-16m101 16 5-16" fill="none" stroke="#6e88a8" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M45 248l16-15h100l16 15v22q0 6-7 6H52q-7 0-7-6Z" fill="url(#case)" stroke="#1c2c45"
+          stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M45 248l16-15h100l16 15Z" fill="url(#top)" stroke="#425b7a" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M54 246h114" stroke="#c9dff2" stroke-width="1.1" opacity=".7"/>
+    <path d="M91 241h32m-29-3h26" stroke="#365472" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M56 271h105" stroke="#172841" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="62" cy="260" r="2" fill="#99f1cc"/>
+    <circle cx="70" cy="260" r="2" fill="#79baf4"/>
+    <circle cx="78" cy="260" r="2" fill="#7b91ae"/>
+    <path d="M175 255h6v12h-6Z" fill="#95a9c3" stroke="#334967" stroke-width="1.4"/>
+    <rect x="180" y="253.5" width="15" height="15" rx="2.5" fill="#2267b3" stroke="#244668" stroke-width="1.2"/>
+    <path d="M184 258h7" stroke="#b2dcff" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+
+  <g aria-hidden="true">
+    <ellipse class="shadow" cx="110" cy="457" rx="81" ry="8"/>
+    <path d="M39 400l18-21h106l18 21v35q0 8-8 8H47q-8 0-8-8Z" fill="url(#case)" stroke="#1a2a42"
+          stroke-width="2" stroke-linejoin="round"/>
+    <path d="M39 400l18-21h106l18 21Z" fill="url(#top)" stroke="#3e5776" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M52 395l10-11h88l10 11Z" fill="#5c789b" stroke="#426184" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M45 403h130" stroke="#a8c4df" stroke-width="1.2" opacity=".7"/>
+    <rect x="58" y="417" width="104" height="16" rx="4" fill="#101d31"/>
+    <circle cx="162" cy="409" r="2" fill="#9de8ce"/>
+    <path d="M151 409h4" stroke="#9cb7d6" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M73 423h74l22 29H51Z" fill="url(#paper)" stroke="#7696bc" stroke-width="1.35" stroke-linejoin="round"/>
+    <path d="M76 433h49m-53 5h59" stroke="#6f9ed1" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M72 445h13" stroke="#72a9e3" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M91 445h13" stroke="#ba77af" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M110 445h13" stroke="#6bb9ae" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+
+  <g>
+    <text class="name" x="217" y="79">iPhone, iPad or Mac</text>
+    <text class="detail" x="217" y="105">Native Print menu</text>
+
+    <text class="protocol" x="217" y="163">IPP print job</text>
+    <text class="detail" x="217" y="187">PDF, Apple Raster, JPEG</text>
+
+    <text class="name" x="217" y="244">Asuswrt-Merlin</text>
+    <text class="detail" x="217" y="270">CUPS + Gutenprint</text>
+
+    <text class="protocol" x="217" y="323">LPD over Wi-Fi</text>
+    <text class="detail" x="217" y="347">Printer-ready data</text>
+
+    <text class="name" x="217" y="414">Canon PIXMA</text>
+    <text class="detail" x="217" y="440">Wi-Fi printer</text>
+  </g>
+</svg>

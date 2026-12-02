@@ -6,13 +6,13 @@ if [ "$#" -gt 1 ]; then
     exit 2
 fi
 
-output=${1:-.build/site}
+output=${1:-build/site}
 case "$output" in
     /*) ;;
     *) output="$PWD/$output" ;;
 esac
 
-cd -- "$(dirname -- "$0")"
+cd -- "$(dirname -- "$0")/../.."
 project_slug=merlin-airprint-canon-mg6100-series-oss
 project_name='Merlin AirPrint Canon MG6100 Series OSS'
 repository=${GITHUB_REPOSITORY:-clementmouchet/$project_slug}
