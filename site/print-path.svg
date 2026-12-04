@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="440" height="480" viewBox="0 0 440 480" role="img"
      aria-labelledby="title description">
-  <title id="title">How a print job travels</title>
+  <title id="title">How printing and scanning work</title>
   <desc id="description">
-    The Apple device discovers the router’s AirPrint queue over Bonjour and sends a PDF, Apple Raster, or JPEG job
-    over IPP. Debian CUPS and Gutenprint convert the job and send it over LPD to the Wi-Fi Canon PIXMA.
+    The router advertises AirPrint and AirScan over Bonjour. An iPhone, iPad, or Mac sends a PDF, Apple Raster, or
+    JPEG job over IPP. CUPS and Gutenprint convert the job and send it to the Wi-Fi Canon PIXMA over LPD. A Mac uses
+    Image Capture or Preview to request a scan over eSCL. SANE PIXMA retrieves the scan from the Canon flatbed over
+    BJNP, and AirSane delivers the image to the Mac over eSCL.
   </desc>
 
   <style>
@@ -37,6 +39,9 @@
     }
     .discovery { stroke-dasharray: 4 5; }
     .arrow { fill: #3b76bd; }
+    .scan-label { fill: #17665f; }
+    .scan-link { stroke: #268278; }
+    .scan-arrow { fill: #268278; }
     .tag { fill: #ffffff; stroke: #c3d6ef; }
     .tag-text {
       fill: #0758ae;
@@ -52,6 +57,9 @@
       .shadow { fill: #090f1b; }
       .link { stroke: #8abcf9; }
       .arrow { fill: #8abcf9; }
+      .scan-label { fill: #91d9cb; }
+      .scan-link { stroke: #7bccc0; }
+      .scan-arrow { fill: #7bccc0; }
       .tag { fill: #263a56; stroke: #3b5271; }
     }
   </style>
@@ -79,14 +87,19 @@
     <marker id="head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
       <path class="arrow" d="M0 0 7 3.5 0 7 1.75 3.5Z"/>
     </marker>
+    <marker id="scan-head" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path class="scan-arrow" d="M0 0 7 3.5 0 7 1.75 3.5Z"/>
+    </marker>
   </defs>
 
   <rect class="track" x="10" y="7" width="190" height="466" rx="28"/>
   <rect x="10" y="7" width="190" height="466" rx="28" fill="url(#dots)" opacity="0.68"/>
 
   <g>
-    <path class="link" d="M111 137v69" marker-end="url(#head)"/>
-    <path class="link" d="M111 291v76" marker-end="url(#head)"/>
+    <path class="link" d="M107 137v69" marker-end="url(#head)"/>
+    <path class="link" d="M107 291v76" marker-end="url(#head)"/>
+    <path class="link scan-link" d="M146 206v-69" marker-end="url(#scan-head)"/>
+    <path class="link scan-link" d="M146 367v-76" marker-end="url(#scan-head)"/>
     <path class="link discovery" d="M51 254H41Q26 254 26 239v-95q0-13 10-19" marker-end="url(#head)"/>
     <rect class="tag" x="16" y="169" width="82" height="29" rx="14.5"/>
     <text class="tag-text" x="57" y="189" text-anchor="middle">Bonjour</text>
@@ -151,19 +164,22 @@
   </g>
 
   <g>
-    <text class="name" x="217" y="79">iPhone, iPad or Mac</text>
-    <text class="detail" x="217" y="105">Native Print menu</text>
+    <text class="name" x="217" y="65">iPhone, iPad or Mac</text>
+    <text class="detail" x="217" y="89">AirPrint</text>
+    <text class="detail scan-label" x="217" y="112">Image Capture on Mac</text>
 
-    <text class="protocol" x="217" y="163">IPP print job</text>
-    <text class="detail" x="217" y="187">PDF, Apple Raster, JPEG</text>
+    <text class="protocol" x="217" y="151">IPP print job</text>
+    <text class="detail" x="217" y="173">PDF, Apple Raster, JPEG</text>
+    <text class="protocol scan-label" x="217" y="200">Scan image over eSCL</text>
 
-    <text class="name" x="217" y="244">Asuswrt-Merlin</text>
-    <text class="detail" x="217" y="270">CUPS + Gutenprint</text>
+    <text class="name" x="217" y="233">Asuswrt-Merlin</text>
+    <text class="detail" x="217" y="256">CUPS + Gutenprint</text>
+    <text class="detail scan-label" x="217" y="279">AirSane + SANE PIXMA</text>
 
-    <text class="protocol" x="217" y="323">LPD over Wi-Fi</text>
-    <text class="detail" x="217" y="347">Printer-ready data</text>
+    <text class="protocol" x="217" y="316">Print data over LPD</text>
+    <text class="protocol scan-label" x="217" y="346">Scan image over BJNP</text>
 
     <text class="name" x="217" y="414">Canon PIXMA</text>
-    <text class="detail" x="217" y="440">Wi-Fi printer</text>
+    <text class="detail" x="217" y="440">Wi-Fi printer and flatbed</text>
   </g>
 </svg>

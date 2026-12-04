@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+
+import argparse
+import json
+import operator
+from pathlib import Path
+import re
+
+
+ADVISORY_REPOSITORY = "https://github.com/SimulPiscator/AirSane/security/advisories"
+VERSION_FILE = "usr/local/share/doc/airsane/source-version"
+VERSION_PATTERN = re.compile(r"(?:v\.?)?([0-9]+)\.([0-9]+)\.([0-9]+)")
+BOUND_PATTERN = re.compile(r"\s*(<=|>=|==|[<>=])?\s*(\S+)\s*")
+ADVISORY_ID_PATTERN = re.compile(r"GHSA-(?:[a-z0-9]{4}-){2}[a-z0-9]{4}")
+COMPARISONS = {
+    None: operator.eq,
+    "=": operator.eq,
+    "==": operator.eq,
+    "<": operator.lt,
+    "<=": operator.le,
+    ">": operator.gt,
+    ">=": operator.ge,
+}
+
+
+def numeric_version(value):
+    match = VERSION_PATTERN.fullmatch(value)
+    return tuple(map(int, match.groups())) if match else None
+
+
+def matches_range(version, affected_range):
+    if not isinstance(affected_range, str):
+        return None
+    matches = True
+    for bound in affected_range.split(","):
+        match = BOUND_PATTERN.fullmatch(bound)
+        if not match:
+            return None
+        comparison, bound_version = match.groups()
+        parsed = numeric_version(bound_version)
+        if parsed is None:
+            return None
+        matches = matches and COMPARISONS[comparison](version, parsed)
+    return matches
+
+
+def read_advisories(path):
+    pages = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(pages, list) or not pages or not all(isinstance(page, list) for page in pages):
+        raise ValueError("expected a nonempty array of GitHub advisory pages from gh api --paginate --slurp")
+    for page in pages:
+        for advisory in page:
+            if not isinstance(advisory, dict):
+                raise ValueError("a GitHub advisory page contains a value that is not an object")
+            advisory_id = advisory.get("ghsa_id")
+            if not isinstance(advisory_id, str) or not ADVISORY_ID_PATTERN.fullmatch(advisory_id):
+                raise ValueError("a GitHub advisory has a missing or invalid ghsa_id")
+            entries = advisory.get("vulnerabilities")
+            if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+                raise ValueError(f"{advisory_id} has an invalid vulnerabilities array")
+            if advisory.get("withdrawn_at") is None:
+                yield advisory_id, entries
+
+
+def finding(version, version_label, entries):
+    unresolved = not entries
+    for entry in entries:
+        affected_range = entry.get("vulnerable_version_range")
+        affected = matches_range(version, affected_range)
+        if affected:
+            return f"Bundled AirSane {version_label} matches the published affected range {affected_range}."
+        unresolved = unresolved or affected is None
+    if unresolved:
+        return f"Review whether this advisory affects bundled AirSane {version_label}. Its affected range could not be resolved."
+    return None
+
+
+def dockerfile_location():
+    dockerfile = Path(__file__).resolve().parents[2] / "Dockerfile"
+    for line_number, line in enumerate(dockerfile.read_text(encoding="utf-8").splitlines(), 1):
+        if line.startswith("ADD ") and "codeload.github.com/SimulPiscator/AirSane/" in line:
+            return {
+                "physicalLocation": {
+                    "artifactLocation": {"uri": "Dockerfile"},
+                    "region": {"startLine": line_number},
+                }
+            }
+    raise ValueError("could not find the AirSane source pin in Dockerfile")
+
+
+def sarif(findings, location):
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "AirSane upstream advisories",
+                        "informationUri": ADVISORY_REPOSITORY,
+                        "rules": [
+                            {"id": advisory_id, "helpUri": f"{ADVISORY_REPOSITORY}/{advisory_id}"}
+                            for advisory_id in sorted(findings)
+                        ],
+                    }
+                },
+                "results": [
+                    {
+                        "ruleId": advisory_id,
+                        "level": "warning",
+                        "message": {"text": findings[advisory_id]},
+                        "locations": [location],
+                    }
+                    for advisory_id in sorted(findings)
+                ],
+            }
+        ],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Report AirSane upstream advisories as SARIF.")
+    parser.add_argument("rootfs", type=Path, help="extracted Debian root filesystem")
+    parser.add_argument("advisories", type=Path, help="GitHub advisory pages in JSON")
+    args = parser.parse_args()
+
+    try:
+        version_label = (args.rootfs / VERSION_FILE).read_text(encoding="utf-8").strip()
+        version = numeric_version(version_label)
+        if version is None:
+            raise ValueError(f"unsupported AirSane version in {VERSION_FILE}: {version_label!r}")
+        findings = {}
+        for advisory_id, entries in read_advisories(args.advisories):
+            message = finding(version, version_label, entries)
+            if message:
+                findings[advisory_id] = message
+        report = sarif(findings, dockerfile_location())
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"Could not scan AirSane advisories. {error}\n")
+
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

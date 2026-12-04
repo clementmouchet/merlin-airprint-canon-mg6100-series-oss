@@ -1,0 +1,40 @@
+name: Approve tested Dependabot action updates
+
+on:
+  # The review needs a write token. This workflow uses default-branch code and GitHub API metadata.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows:
+      - Build Merlin AirPrint Canon MG6100 Series OSS installer
+      - Publish Merlin AirPrint Canon MG6100 Series OSS website
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: approve-action-update-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/github_actions/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      # workflow_run gets its SHA from the default branch. Only execute that code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check and approve the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/scripts/approve-action-update

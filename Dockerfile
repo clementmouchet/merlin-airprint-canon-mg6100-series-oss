@@ -1,13 +1,31 @@
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 
-RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
-    && chmod 0755 /usr/sbin/policy-rc.d \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-        cups-daemon cups-client cups-ipp-utils cups-filters ghostscript printer-driver-gutenprint \
-        sane-utils libatomic1 libavahi-client3 libjpeg62-turbo libpng16-16 libstdc++6 libusb-1.0-0 \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+RUN <<'RUNTIME'
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+chmod 0755 /usr/sbin/policy-rc.d
+apt-get update
+
+# Installed packages have priority 100. Security updates keep APT's default priority.
+cat > /tmp/merlin-security.pref <<'PREFERENCES'
+Package: *
+Pin: release n=bookworm
+Pin-Priority: 1
+
+Package: *
+Pin: release n=bookworm-updates
+Pin-Priority: 1
+PREFERENCES
+apt-get -o Dir::Etc::preferences=/tmp/merlin-security.pref upgrade -y --with-new-pkgs
+rm /tmp/merlin-security.pref
+
+apt-get install -y --no-install-recommends \
+    cups-daemon cups-client cups-ipp-utils cups-filters ghostscript printer-driver-gutenprint \
+    sane-utils libatomic1 libavahi-client3 libjpeg62-turbo libpng16-16 libstdc++6 libusb-1.0-0
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+RUNTIME
 
 FROM runtime AS scheduler-build
 

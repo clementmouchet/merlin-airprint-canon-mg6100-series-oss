@@ -1,0 +1,159 @@
+#!/usr/bin/env ruby
+
+require 'base64'
+require 'json'
+require 'open3'
+require 'psych'
+
+DEPENDABOT_ID = 49_699_333
+SHA = /\A[0-9a-f]{40}\z/
+WORKFLOW_PATH = %r{\A\.github/workflows/[\w.-]+\.ya?ml\z}
+ACTION_PIN = %r{\A([ \t]*(?:-[ \t]+)?uses:[ \t]+[\w.-]+/[\w.-]+(?:/[\w.-]+)*@)([0-9a-f]{40})(?:[ \t]+\#[ \t]*v?[0-9][\w.+-]*)?([ \t]*\n?)\z}
+INSTALLER_JOBS = ['Build ARM64 installer', 'Scan installer dependencies', 'Audit pinned GitHub Actions'].freeze
+
+def api(path, fields: {}, paginate: false, body: nil)
+  command = ['gh', 'api', '--method', body ? 'POST' : 'GET', "repos/#{ENV.fetch('GITHUB_REPOSITORY')}/#{path}"]
+  command += fields.flat_map { |key, value| ['-f', "#{key}=#{value}"] }
+  command += ['--paginate', '--slurp'] if paginate
+  command += ['--input', '-'] if body
+  result, status = Open3.capture2(*command, stdin_data: body ? JSON.generate(body) : '')
+  raise "GitHub API request failed for #{path}" unless status.success?
+
+  JSON.parse(result)
+end
+
+def yaml_fields(node)
+  return {} unless node.is_a?(Psych::Nodes::Mapping)
+
+  node.children.each_slice(2).each_with_object({}) do |(key, value), fields|
+    fields[key.value] = value if key.is_a?(Psych::Nodes::Scalar)
+  end
+end
+
+def normalize_pins(source)
+  # Only normalize actual action references. Leave shell blocks and all other YAML untouched.
+  lines = source.lines
+  pins = []
+  yaml_fields(yaml_fields(Psych.parse(source).root)['jobs']).each_value do |job|
+    fields = yaml_fields(job)
+    steps = fields['steps']
+    uses = [fields['uses']]
+    uses.concat(steps.children.map { |step| yaml_fields(step)['uses'] }) if steps.is_a?(Psych::Nodes::Sequence)
+
+    uses.compact.each do |value|
+      next unless value.is_a?(Psych::Nodes::Scalar) && value.plain
+
+      line = value.start_line
+      match = ACTION_PIN.match(lines.fetch(line))
+      next unless match && value.value.end_with?("@#{match[2]}")
+
+      pins << match[2]
+      lines[line] = "#{match[1]}<sha>#{match[3]}"
+    end
+  end
+  [lines, pins]
+end
+
+def revision_files(revision)
+  result = api("git/trees/#{revision}", fields: { recursive: '1' })
+  raise 'GitHub returned a truncated file tree' if result.fetch('truncated')
+
+  result.fetch('tree').reject { |entry| entry['type'] == 'tree' }.to_h do |entry|
+    [entry.fetch('path'), entry.values_at('mode', 'sha')]
+  end
+end
+
+def workflow_source(sha)
+  blob = api("git/blobs/#{sha}")
+  raise 'Expected a base64-encoded workflow' unless blob['encoding'] == 'base64'
+
+  Base64.strict_decode64(blob.fetch('content').delete("\n")).force_encoding(Encoding::UTF_8)
+end
+
+def action_updates(base, head)
+  before = revision_files(base)
+  after = revision_files(head)
+  changed = (before.keys | after.keys).reject { |path| before[path] == after[path] }
+  return [] unless changed.all? do |path|
+    next false unless WORKFLOW_PATH.match?(path) && before.dig(path, 0) == '100644' && after.dig(path, 0) == '100644'
+
+    old_lines, old_pins = normalize_pins(workflow_source(before.fetch(path).last))
+    new_lines, new_pins = normalize_pins(workflow_source(after.fetch(path).last))
+    old_lines == new_lines && old_pins != new_pins
+  end
+
+  changed
+end
+
+def matching_pr?(pr, event)
+  repo = event.fetch('repository')
+  run = event.fetch('workflow_run')
+  pr['state'] == 'open' && !pr['draft'] && !pr['auto_merge'] && pr.dig('user', 'id') == DEPENDABOT_ID &&
+    pr.dig('head', 'repo', 'id') == repo['id'] && pr.dig('head', 'ref') == run['head_branch'] &&
+    pr.dig('head', 'sha') == run['head_sha'] && pr.dig('base', 'repo', 'id') == repo['id'] &&
+    pr.dig('base', 'ref') == repo['default_branch']
+end
+
+def passed?(workflow, required_jobs, pr, event)
+  repo_id = event.fetch('repository').fetch('id')
+  trigger = event.fetch('workflow_run')
+  result = api("actions/workflows/#{workflow}/runs", fields: { event: 'pull_request', head_sha: trigger['head_sha'] })
+  run = result.fetch('workflow_runs').find do |candidate|
+    next false unless candidate.dig('head_repository', 'id') == repo_id && candidate.dig('actor', 'id') == DEPENDABOT_ID &&
+                      candidate.values_at('head_sha', 'head_branch') == trigger.values_at('head_sha', 'head_branch')
+
+    Array(candidate['pull_requests']).any? do |association|
+      association['number'] == pr['number'] && association.dig('base', 'ref') == pr.dig('base', 'ref') &&
+        association.dig('head', 'sha') == trigger['head_sha']
+    end
+  end
+  return false unless run && run['status'] == 'completed' && run['conclusion'] == 'success'
+
+  path = "actions/runs/#{run.fetch('id')}/attempts/#{run.fetch('run_attempt')}/jobs"
+  jobs = api(path, fields: { per_page: '100' }).fetch('jobs')
+  successful_jobs = jobs.select { |job| job['conclusion'] == 'success' }.map { |job| job['name'] }
+  (required_jobs - successful_jobs).empty?
+end
+
+def approve(event)
+  run = event.fetch('workflow_run')
+  head = run.fetch('head_sha')
+  raise 'Invalid tested revision' unless SHA.match?(head)
+
+  associations = Array(run['pull_requests'])
+  unless associations.length == 1 && associations.first.dig('head', 'sha') == head
+    return puts 'No unambiguous pull request association for the tested commit.'
+  end
+
+  path = "pulls/#{associations.first.fetch('number')}"
+  pr = api(path)
+  return puts 'The pull request changed after the checks ran.' unless matching_pr?(pr, event)
+
+  base = pr.dig('base', 'sha')
+  raise 'Invalid base revision' unless SHA.match?(base)
+
+  comparison = api("compare/#{base}...#{head}", fields: { per_page: '1' })
+  changes = action_updates(comparison.fetch('merge_base_commit').fetch('sha'), head)
+  return puts 'Changes are outside the automatic action-pin review scope.' if changes.empty?
+  return puts 'Waiting for successful installer checks.' unless passed?('build-bundles.yml', INSTALLER_JOBS, pr, event)
+
+  if changes.include?('.github/workflows/pages.yml') && !passed?('pages.yml', ['build'], pr, event)
+    return puts 'Waiting for the successful site build.'
+  end
+
+  reviews = api("#{path}/reviews", fields: { per_page: '100' }, paginate: true).flatten(1)
+  if reviews.any? { |review| review['state'] == 'APPROVED' && review['commit_id'] == head && review.dig('user', 'login') == 'github-actions[bot]' }
+    return puts 'This commit already has an automated approval.'
+  end
+
+  current = api(path)
+  return puts 'The pull request changed during review.' unless matching_pr?(current, event) && current.dig('base', 'sha') == base
+
+  api("#{path}/reviews", body: {
+    event: 'APPROVE', commit_id: head,
+    body: 'The required build and security-check jobs passed for this Dependabot action update.'
+  })
+  puts "Approved #{path} at #{head}."
+end
+
+approve(JSON.parse(File.read(ENV.fetch('GITHUB_EVENT_PATH')))) if $PROGRAM_NAME == __FILE__

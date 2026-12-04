@@ -1,26 +1,30 @@
 # Merlin AirPrint Canon PIXMA MG6100 Series OSS
 
-Print and scan with a Wi-Fi Canon PIXMA through an Asuswrt-Merlin router. Apple devices discover the print queue over
-Bonjour, the router converts PDF, Apple Raster and JPEG with Debian CUPS and Gutenprint, and the Canon receives the
-job over LPD.
+Print from an iPhone, iPad, or Mac and scan from a Mac through an Asuswrt-Merlin router connected to a Wi-Fi Canon PIXMA.
+The router advertises AirPrint and AirScan over Bonjour. Debian CUPS and Gutenprint convert PDF, Apple Raster, and
+JPEG jobs and send them to the Canon over LPD. AirSane exposes the Canon’s flatbed over AirScan (eSCL) using the SANE
+PIXMA backend to communicate with the Canon over Wi-Fi.
 
 ```mermaid
 flowchart LR
-    apple["iPhone, iPad, or Mac"]
+    print_client["iPhone, iPad, or Mac<br/>AirPrint"]
+    scan_client["Mac<br/>Image Capture or Preview"]
 
     subgraph router["Asuswrt-Merlin router"]
-        avahi["Avahi<br/>Bonjour advertisement"]
+        avahi["Avahi<br/>AirPrint and AirScan discovery"]
         cups["Debian CUPS + Gutenprint<br/>AirPrint queue and print conversion"]
+        airsane["AirSane + SANE PIXMA<br/>AirScan service and scanner backend"]
     end
 
-    canon["Canon PIXMA<br/>Wi-Fi printer"]
+    canon["Wi-Fi Canon PIXMA<br/>Printer and flatbed scanner"]
 
-    apple -. Discovers the queue over Bonjour .-> avahi
-    apple -->|"PDF, Apple Raster, or JPEG over IPP"| cups
+    avahi -. Bonjour .-> print_client
+    avahi -. Bonjour .-> scan_client
+    print_client -->|"PDF, Apple Raster, or JPEG over IPP"| cups
     cups -->|"Printer-ready data over LPD"| canon
+    scan_client <-->|"AirScan over eSCL/HTTP"| airsane
+    airsane <-->|"Canon BJNP over Wi-Fi"| canon
 ```
-
-AirSane shares the Canon’s flatbed through AirScan. Scan from Image Capture or Preview on a Mac.
 
 The verified hardware is an ASUS RT-AX86U running AArch64 Asuswrt-Merlin 388.13_0 and a Canon PIXMA MG6150.
 The installer discovers Canon MG6100-series LPD advertisements from their Bonjour metadata.
@@ -107,9 +111,14 @@ physical USB path. In the verified setup, `/opt` resolves to
 
 ## Scan
 
-Keep the Canon powered on and connect your Mac to the router’s main LAN. With a page on the flatbed, open
-**Image Capture** and look under **Shared** for your Canon with a name ending in **(AirScan)**. Select it and click
-**Scan**. In **Preview**, choose **File → Import from Scanner**. [Apple’s Preview guide](https://support.apple.com/guide/preview/prvw28034/mac)
+Scanning is enabled by default and uses the Mac’s built-in scanner support. Keep the Canon powered on and connect
+your Mac to the router’s main LAN. With a page on the flatbed, open **Image Capture**, select the Canon whose name
+ends in **(AirScan)** under **Shared**, and click **Scan**. In **Preview**, choose **File → Import from Scanner**.
+[Apple’s Preview guide](https://support.apple.com/guide/preview/prvw28034/mac)
+
+The router advertises the scanner separately from the print queue once AirSane can reach the flatbed. The bundled
+SANE PIXMA backend attempts to close the Canon’s scan job if setup fails after the job has started.
+[Scanner patch](patches/sane-pixma-scan-job.patch)
 
 If the printer was off when the bridge started, turn it on and run
 `sh /opt/etc/init.d/S61merlin-airprint start-scanner` on the router. [Scanner troubleshooting](docs/manual-recovery.md#the-scanner-does-not-appear)
@@ -163,6 +172,18 @@ CUPS, Gutenprint, ink reporting, and eSCL scanner discovery in an isolated ARM64
 GitHub Actions builds and tests the installer on pushes and pull requests. Pushing a `v*` tag runs the same
 checks and archives the matching Debian and AirSane sources before publishing the installer, sources, and checksums to a GitHub
 Release.
+
+Dependabot checks GitHub Actions pins weekly. The approval workflow approves pin-only updates after the installer
+build and security-check jobs pass for that commit. It also requires the site build when the update changes the Pages
+workflow. Merging is manual. Other dependencies are monitored for security updates. Each build applies Bookworm
+security upgrades to the Debian base and resolves the print and scan packages using the Bookworm repositories.
+Zizmor checks pinned GitHub Actions for advisories it can match to a release.
+
+A weekly build scans the packaged Debian filesystem and checks the bundled AirSane version against upstream advisories.
+Find the reports in the workflow artifacts and alerts under **Security → Code scanning**. Review upstream advisories for
+the source-built SANE PIXMA overlay separately. For a scanner security fix, update its source URL, SHA-256 checksum and
+recorded version together in the [Dockerfile](Dockerfile), then run the ARM64 integration tests.
+[Build workflow](.github/workflows/build-bundles.yml)
 
 Set the repository’s Pages source to **GitHub Actions** in **Settings → Pages**.
 The [Pages workflow](.github/workflows/pages.yml) builds the static site and publishes it from `main`. The downloads use
