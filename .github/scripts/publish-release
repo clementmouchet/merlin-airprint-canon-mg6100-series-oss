@@ -71,8 +71,8 @@ expected=$(sha256sum -- "${files[@]}" | jq -Rn '
 ')
 
 if [[ $release == '{}' ]]; then
-    gh release create "$tag" --repo "$repo" --draft --verify-tag --generate-notes
-    release=$(find_release)
+    release=$(gh api --method POST "$endpoint/releases" \
+        -f tag_name="$tag" -F draft=true -F generate_release_notes=true)
 fi
 release_id=$(jq -er 'select(.draft == true) | .id' <<< "$release")
 
