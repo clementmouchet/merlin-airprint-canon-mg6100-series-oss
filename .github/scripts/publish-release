@@ -9,9 +9,14 @@ endpoint="repos/$repo"
 encoded_tag=$(jq -rn --arg tag "$tag" '$tag | @uri')
 
 verify_tag() {
-    local remote_revision
-    remote_revision=$(gh api "$endpoint/commits/tags/$encoded_tag" --jq .sha)
-    if [[ $remote_revision != "$revision" ]]; then
+    local target object_type remote_revision
+    target=$(gh api "$endpoint/git/ref/tags/$encoded_tag" --jq '.object | [.type, .sha] | @tsv')
+    read -r object_type remote_revision <<< "$target"
+    while [[ $object_type == tag ]]; do
+        target=$(gh api "$endpoint/git/tags/$remote_revision" --jq '.object | [.type, .sha] | @tsv')
+        read -r object_type remote_revision <<< "$target"
+    done
+    if [[ $object_type != commit || $remote_revision != "$revision" ]]; then
         printf 'Tag %s points to %s. This build used %s.\n' "$tag" "$remote_revision" "$revision" >&2
         exit 1
     fi
