@@ -48,6 +48,9 @@
     <h2 id="download-title">Download and run</h2>
     <p>Get the installer and its SHA-256 file from the <a href="./#downloads">downloads page</a>. Save them in the
       same folder and replace <code>USER@ROUTER</code> with your router’s SSH destination.</p>
+    <p>GitHub signs an attestation for each immutable release. Before extracting the installer, you can check that it
+      matches the release you downloaded. <a href="@REPOSITORY_URL@#verify-the-release-signature">Verify the release
+        signature</a></p>
     <pre><code>shasum -a 256 -c @PROJECT_SLUG@-patched.tar.gz.sha256
 tar -xzf @PROJECT_SLUG@-patched.tar.gz
 cd @PROJECT_SLUG@-patched

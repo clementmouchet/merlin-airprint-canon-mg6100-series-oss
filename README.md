@@ -58,7 +58,8 @@ The installer rebuilds the scheduler from the bundled version of Debian Bookworm
    key authentication before running the installer.
 3. Download and extract the installer bundle
    from [GitHub Releases](https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss/releases/latest).
-   Check the archive against its adjacent `.sha256` file. Run the installer from the extracted directory.
+   Check the archive against its adjacent `.sha256` file before extracting it. For a signed check, follow
+   [Verify the release signature](#verify-the-release-signature) before running the installer.
 
 ```sh
 shasum -a 256 -c merlin-airprint-canon-mg6100-series-oss-patched.tar.gz.sha256
@@ -93,6 +94,22 @@ When replacing an installation, keep its backup on the router so the installer c
 `--name` to keep a custom display name. Choose a name distinct from the Canon’s own Bonjour name. For example, use
 `--name 'Canon PIXMA MG6150'` if the Canon advertises
 `Canon-MG6150`. [Backup and replacement steps](docs/manual-recovery.md#back-up-replace-or-roll-back)
+
+### Verify the release signature
+
+GitHub signs an attestation for each immutable release that identifies the tag, its commit, and the uploaded assets.
+From the download folder, use a current GitHub CLI and replace `vX.Y.Z` with the tag shown on the release page.
+[GitHub’s release verification guide](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/verify-release-integrity)
+
+```sh
+repo=clementmouchet/merlin-airprint-canon-mg6100-series-oss
+tag=vX.Y.Z
+gh release verify "$tag" --repo "$repo"
+gh release verify-asset "$tag" merlin-airprint-canon-mg6100-series-oss-patched.tar.gz --repo "$repo"
+```
+
+Use the same `verify-asset` command with `merlin-airprint-canon-mg6100-series-oss-debian-source.tar.gz` to check the
+matching source archive.
 
 ### What's on the router
 
@@ -169,9 +186,15 @@ sh scripts/build-bundle.sh build/installer
 Run `sh tests/run.sh` for quick discovery and configuration checks. Pass the built installer archive to also test
 CUPS, Gutenprint, ink reporting, and eSCL scanner discovery in an isolated ARM64 container. [Test suite](tests/README.md)
 
-GitHub Actions builds and tests the installer on pushes and pull requests. Pushing a `v*` tag runs the same
-checks and archives the matching Debian and AirSane sources before publishing the installer, sources, and checksums to a GitHub
-Release.
+GitHub Actions builds and tests the installer on pushes and pull requests. Pushing a new `v*` tag also builds the
+matching Debian, AirSane, and SANE source archive. The release job checks that the tag still points to the built commit,
+compares the uploaded installer, source archive, and both checksum files against the build’s SHA-256 digests while
+the release is a draft, then publishes it and verifies GitHub’s signed release attestation.
+
+For a fork, select **Enable release immutability** in the repository’s **Settings → General → Releases** before pushing a release tag.
+Publication locks the tag and all attached files. Rerun the failed publish job to finish uploading missing files to a
+draft. If a draft contains an unexpected file or checksum, inspect it before retrying. Publish any correction to a
+released archive under a new version tag. [GitHub’s immutable release documentation](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 
 Dependabot checks GitHub Actions pins weekly. The approval workflow approves pin-only updates after the installer
 build and security-check jobs pass for that commit. It also requires the site build when the update changes the Pages

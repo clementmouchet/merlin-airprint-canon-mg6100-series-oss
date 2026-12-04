@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$1"
+repo=${GITHUB_REPOSITORY:?}
+tag=${GITHUB_REF_NAME:?}
+revision=${GITHUB_SHA:?}
+endpoint="repos/$repo"
+encoded_tag=$(jq -rn --arg tag "$tag" '$tag | @uri')
+
+verify_tag() {
+    local remote_revision
+    remote_revision=$(gh api "$endpoint/commits/tags/$encoded_tag" --jq .sha)
+    if [[ $remote_revision != "$revision" ]]; then
+        printf 'Tag %s points to %s. This build used %s.\n' "$tag" "$remote_revision" "$revision" >&2
+        exit 1
+    fi
+}
+
+find_release() {
+    gh api --paginate --slurp "$endpoint/releases?per_page=100" |
+        jq -ce --arg tag "$tag" '
+            add | map(select(.tag_name == $tag)) |
+            if length > 1 then error("Multiple releases found for " + $tag) else .[0] // {} end
+        '
+}
+
+verify_attestation() {
+    local delay
+    for delay in 0 2 4 8 16; do
+        sleep "$delay"
+        if gh release verify "$tag" --repo "$repo"; then
+            return
+        fi
+    done
+    printf 'Could not verify the signed release attestation for %s. Check that release immutability is enabled.\n' "$tag" >&2
+    exit 1
+}
+
+draft_assets() {
+    gh api --paginate --slurp "$endpoint/releases/$release_id/assets?per_page=100" |
+        jq -ce --argjson expected "$expected" '
+            reduce (add | .[]) as $asset ({};
+                if $asset.state == "uploaded" and $expected[$asset.name] != null and $asset.digest == $expected[$asset.name]
+                then .[$asset.name] = $asset.digest
+                else error("Unexpected or incomplete draft asset: " + $asset.name)
+                end
+            )
+        '
+}
+
+verify_tag
+release=$(find_release)
+if jq -e '.draft == false' <<< "$release" >/dev/null; then
+    verify_attestation
+    exit 0
+fi
+
+project=merlin-airprint-canon-mg6100-series-oss
+installer="$project-patched.tar.gz"
+source="$project-debian-source.tar.gz"
+files=("$installer" "$installer.sha256" "$source" "$source.sha256")
+sha256sum -c "$installer.sha256" "$source.sha256"
+expected=$(sha256sum -- "${files[@]}" | jq -Rn '
+    reduce (inputs | split("  ")) as $file ({}; .[$file[1]] = "sha256:" + $file[0])
+')
+
+if [[ $release == '{}' ]]; then
+    gh release create "$tag" --repo "$repo" --draft --verify-tag --generate-notes
+    release=$(find_release)
+fi
+release_id=$(jq -er 'select(.draft == true) | .id' <<< "$release")
+
+uploaded=$(draft_assets)
+missing=()
+for file in "${files[@]}"; do
+    if ! jq -e --arg name "$file" 'has($name)' <<< "$uploaded" >/dev/null; then
+        missing+=("$file")
+    fi
+done
+if ((${#missing[@]})); then
+    gh release upload "$tag" --repo "$repo" "${missing[@]}"
+fi
+
+uploaded=$(draft_assets)
+if ! jq -e --argjson expected "$expected" '. == $expected' <<< "$uploaded" >/dev/null; then
+    printf 'The draft is missing assets. It has been left unpublished.\n' >&2
+    exit 1
+fi
+verify_tag
+published_immutable=$(gh api --method PATCH "$endpoint/releases/$release_id" -F draft=false --jq .immutable)
+if [[ $published_immutable != true ]]; then
+    printf 'GitHub published %s without immutability. Check the repository release settings.\n' "$tag" >&2
+    exit 1
+fi
+verify_attestation
