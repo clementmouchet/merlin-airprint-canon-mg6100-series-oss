@@ -160,6 +160,20 @@ These commands control printing and scanning together. To control scanning separ
 The [manual recovery guide](docs/manual-recovery.md) covers the layout, backups, replacing an existing installation, 
 and boot validation.
 
+### Router logs
+
+SSH into the router. The log files are under `/opt/var/lib/merlin-airprint/rootfs/var/log/` on the Entware drive.
+
+| File under `var/log/` | What to look for |
+| --- | --- |
+| `cups/merlin-startup.log` | CUPS startup output. |
+| `cups/access_log` | Incoming IPP requests, including whether a print job reached the router. |
+| `cups/error_log` | CUPS, print filter, LPD, and ink-level warnings and errors. |
+| `airsane.log` | AirSane startup and scanner errors. |
+
+If setup fails, keep the installer output from the setup computer’s terminal. For commands to read the router logs and
+save an installer transcript, see [Read the logs](docs/manual-recovery.md#read-the-logs).
+
 ## Uninstall
 
 From the extracted installer bundle, run the uninstaller on your setup computer using the same router SSH login as
@@ -190,6 +204,10 @@ GitHub Actions builds and tests the installer on pushes and pull requests. Pushi
 matching Debian, AirSane, and SANE source archive. The release job checks that the tag still points to the built commit,
 compares the uploaded installer, source archive, and both checksum files against the build’s SHA-256 digests while
 the release is a draft, then publishes it and verifies GitHub’s signed release attestation.
+
+For release logs, open the tagged run in GitHub Actions and select **Publish versioned installer and source companion**.
+The **Publish and verify the immutable release** step shows the checks and attestation result.
+[Installer workflow runs](https://github.com/clementmouchet/merlin-airprint-canon-mg6100-series-oss/actions/workflows/build-bundles.yml)
 
 For a fork, select **Enable release immutability** in the repository’s **Settings → General → Releases** before pushing a release tag.
 Publication locks the tag and all attached files. Rerun the failed publish job to finish uploading missing files to a

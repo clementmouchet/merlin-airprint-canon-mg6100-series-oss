@@ -35,6 +35,31 @@ lan_ip=$(nvram get lan_ipaddr)
 uri="ipp://$lan_ip:631/printers/$queue"
 ```
 
+## Read the logs
+
+Run these commands in a **router SSH session**. Pick the log that matches the symptom.
+
+```sh
+logs=/opt/var/lib/merlin-airprint/rootfs/var/log
+tail -n 60 "$logs/cups/merlin-startup.log"   # CUPS startup
+tail -n 60 "$logs/cups/access_log"           # Incoming IPP requests
+tail -n 60 "$logs/cups/error_log"            # CUPS and print backend errors
+tail -n 60 "$logs/airsane.log"               # Scanner startup and errors
+```
+
+Use `tail -f` to watch a log while reproducing the problem. Collect the CUPS startup and AirSane logs before restarting
+their services, since each startup opens a fresh file. A service that fails early may leave its log absent. For Bonjour
+problems, check the service helper’s terminal output and follow the [AirPrint](#airprint-does-not-appear) or
+[AirScan](#the-scanner-does-not-appear) discovery steps.
+
+If installation fails, keep the output on the **setup computer**. The installer prints available CUPS log excerpts
+before rolling back an incomplete installation. To save the output of an installation to `merlin-airprint-install.log`,
+run this from the extracted bundle on the setup computer.
+
+```sh
+sh install-airprint.sh --router USER@ROUTER > merlin-airprint-install.log 2>&1
+```
+
 ## The installer stops before setup
 
 On the **setup computer**, run the read-only preflight from the extracted bundle or a checkout. It reports the router
@@ -65,9 +90,9 @@ tail -n 60 "$root/var/log/cups/merlin-startup.log"
 tail -n 60 "$root/var/log/cups/error_log"
 ```
 
-The logs may be absent when startup fails early. For a bind error, check TCP 631 with preflight and compare the LAN
-`Listen` address in `$root/etc/cups/cupsd.conf` with the router’s current LAN address. If you changed the router’s LAN
-address, subnet, or Bonjour hostname, back up the existing setup and rerun the installer to regenerate the LAN settings.
+For a bind error, check TCP 631 with preflight and compare the LAN `Listen` address in `$root/etc/cups/cupsd.conf` with
+the router’s current LAN address. If you changed the router’s LAN address, subnet, or Bonjour hostname, back up the
+existing setup and rerun the installer to regenerate the LAN settings.
 
 ## AirPrint does not appear
 
