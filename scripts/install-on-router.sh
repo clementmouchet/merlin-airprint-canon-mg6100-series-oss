@@ -4,6 +4,7 @@ set -eu
 base=/opt/var/lib/merlin-airprint
 root=$base/rootfs
 helper=/opt/etc/init.d/S61merlin-airprint
+unmount_hook=/jffs/scripts/unmount
 service=$base/mg6150-airprint.service
 queue=merlin-airprint
 config=$root/etc/cups/cupsd.conf
@@ -295,6 +296,14 @@ if [ "$scan" = yes ]; then
         printf '%s\n' 'In macOS Image Capture, look for the Canon name ending in (AirScan) under Shared.'
     else
         printf 'Turn on the Canon and retry with sh %s start-scanner. AirPrint is ready.\n' "$helper" >&2
+    fi
+fi
+if [ "$startup" = yes ]; then
+    if [ ! -e "$unmount_hook" ] && [ ! -L "$unmount_hook" ]; then
+        ln -s "$helper" "$unmount_hook" ||
+            printf 'Could not install %s. See the manual recovery guide for early shutdown.\n' "$unmount_hook" >&2
+    elif [ "$(readlink "$unmount_hook" 2>/dev/null || :)" != "$helper" ]; then
+        printf 'Kept the existing %s. See the manual recovery guide to add the AirPrint stop.\n' "$unmount_hook" >&2
     fi
 fi
 printf 'Router controls: sh %s status, stop, start, or refresh-supplies\n' "$helper"

@@ -5,6 +5,7 @@ base=/opt/var/lib/merlin-airprint
 root=$base/rootfs
 helper_dir=/opt/etc/init.d
 helper=$helper_dir/S61merlin-airprint
+unmount_hook=/jffs/scripts/unmount
 service_name=mg6150-airprint.service
 saved=$base/$service_name
 live=/tmp/avahi/services/$service_name
@@ -112,6 +113,9 @@ if [ "$reload" = yes ] && "$avahi" --check; then
     "$avahi" --reload || fail 'Merlin Avahi could not reload its services. Retry after Avahi is running correctly.'
 fi
 
+if [ -L "$unmount_hook" ] && [ "$(readlink "$unmount_hook")" = "$helper" ]; then
+    rm -f "$unmount_hook"
+fi
 for path do
     case "$path" in
         "$base/queue-name"|"$saved"|"$helper"|"$live"|"$live".tmp.*|"$scanner_live"|"$scanner_live".tmp.*) rm -f "$path" ;;

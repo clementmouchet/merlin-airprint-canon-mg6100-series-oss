@@ -93,12 +93,14 @@ withdraw_scanner() {
 
 stop_scanner() {
     withdraw_scanner || return 1
+    wait_seconds=${1:-5}
     for pid in $(pidof airsaned 2>/dev/null); do
         owns_pid "$pid" airsaned || continue
         kill -TERM "$pid" || return 1
-        for attempt in 1 2 3 4 5; do
-            owns_pid "$pid" airsaned || break
+        waited=0
+        while [ "$waited" -lt "$wait_seconds" ] && owns_pid "$pid" airsaned; do
             sleep 1
+            waited=$((waited + 1))
         done
         if owns_pid "$pid" airsaned; then
             report_error 'AirSane is still running. Device mounts have been retained.'
@@ -204,8 +206,9 @@ publish() {
 }
 
 stop_service() {
-    withdraw || return 1
-    stop_scanner || return 1
+    result=0
+    withdraw || result=1
+    stop_scanner 15 || result=1
     if is_running; then
         kill -TERM "$daemon_pid" || return 1
         for attempt in 1 2 3 4 5 6 7 8 9 10; do
@@ -220,7 +223,25 @@ stop_service() {
         fi
     done
     rm -f "$pid_file" || return 1
+    [ "$result" = 0 ] || return "$result"
     release_devices
+}
+
+pre_unmount() {
+    [ -n "$1" ] && find_root || return 0
+    mount_path=$(readlink -f "$1") || return 0
+    case "$opt_root" in "$mount_path"/*) ;; *) return 0 ;; esac
+    awk -v path="$mount_path" '$2 == path && $3 == "ext4" { found=1 } END { exit !found }' /proc/mounts || return 0
+
+    for delay in 0 2; do
+        [ "$delay" = 0 ] || sleep "$delay"
+        if sh /opt/etc/init.d/S61merlin-airprint stop; then
+            logger -t merlin-airprint "AirPrint and AirScan stopped before unmounting $mount_path."
+            return 0
+        fi
+    done
+    logger -t merlin-airprint "Could not stop the bridge before unmounting $mount_path."
+    return 1
 }
 
 select_scheduler() {
@@ -299,7 +320,12 @@ ReportLevels
 CUPS_COMMAND
 }
 
+if [ "${0##*/}" = unmount ]; then
+    set -- pre-unmount "${1-}"
+fi
+
 case "${1-}" in
+    pre-unmount) pre_unmount "${2-}"; exit $? ;;
     start|stop|publish|withdraw|status|refresh-supplies|start-scanner|stop-scanner) ;;
     *) report_error "Usage: $0 {start|stop|status|publish|withdraw|refresh-supplies|start-scanner|stop-scanner}"; exit 2 ;;
 esac

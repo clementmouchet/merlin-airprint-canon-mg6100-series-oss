@@ -266,7 +266,27 @@ When `jffs2_scripts` is `1` and the amtm hooks above are configured and executab
 automatic startup on an existing installation. After reboot, check `sh "$helper" status`, run the AirPrint discovery
 check, and submit a small print. If scanning is enabled, verify it in Image Capture.
 If CUPS is running and the live print advertisement is missing, run `sh "$helper" publish` once Avahi is ready.
-Use `sh "$helper" stop` before ejecting the USB stick.
+
+## Stop the bridge before USB unmount
+
+amtm’s existing `services-stop` hook handles normal shutdown. With `--enable-startup`, the installer also links
+`/jffs/scripts/unmount` to `/opt/etc/init.d/S61merlin-airprint` when that hook path is unused. On the tested Merlin
+firmware, the unmount hook runs before the router tries to eject USB storage during an upgrade or safe removal.
+The helper stops printing and scanning when the partition being unmounted holds `/opt`. It records the result under
+`merlin-airprint` in the router’s system log.
+[Merlin user scripts](https://github.com/Asuswrt-Merlin/asuswrt-merlin.ng/wiki/User-scripts#unmount)
+
+On an existing installation, the updated helper can be linked from `/jffs/scripts/unmount` if that path is unused.
+The installer preserves custom unmount scripts. To integrate the bridge with one, add this block near the top of
+the existing shell script, after its shebang.
+
+```sh
+if [ -x /opt/etc/init.d/S61merlin-airprint ]; then
+    sh /opt/etc/init.d/S61merlin-airprint pre-unmount "${1-}" || :
+fi
+```
+
+For manual operation, run `sh "$helper" stop` before ejecting the USB stick or upgrading the firmware.
 
 ## Uninstall the bridge
 
@@ -288,7 +308,8 @@ sh scripts/uninstall-airprint.sh --router USER@ROUTER
 
 The uninstaller stops printing and scanning and withdraws their Bonjour advertisements before removing the Debian
 filesystem, print and scanner settings, stored jobs and logs, queue identifier, saved print definition, and service
-helper. After uninstalling, reopen the print picker or Image Capture to refresh discovery.
+helper. It removes the project’s registered unmount link and preserves any custom unmount script. After uninstalling,
+reopen the print picker or Image Capture to refresh discovery.
 
 Add `--purge-backups` to either command to delete the timestamped `before-replacement-*` backups created by this guide.
 Save a copy elsewhere first if you want to keep one. Both commands start the requested removal immediately.

@@ -88,7 +88,8 @@ sh install-airprint.sh --router USER@ROUTER --printer PRINTER_HOST_OR_IPV4 --nam
 ```
 
 `--resource` overrides the advertised LPD queue. The installer enables scanning for the selected Wi-Fi Canon by
-default. Use `--no-scan` for printing only. `--enable-startup` opts into amtm’s existing boot hooks.
+default. Use `--no-scan` for printing only. `--enable-startup` uses amtm’s boot hooks and sets up automatic shutdown
+before the Entware USB volume is unmounted. [USB unmount hook](docs/manual-recovery.md#stop-the-bridge-before-usb-unmount)
 
 When replacing an installation, keep its backup on the router so the installer can reuse the queue ID and UUID. Pass
 `--name` to keep a custom display name. Choose a name distinct from the Canon’s own Bonjour name. For example, use
@@ -123,6 +124,7 @@ physical USB path. In the verified setup, `/opt` resolves to
 | `/opt/var/lib/merlin-airprint/queue-name`              | The CUPS queue identifier. Fresh installations use `merlin-airprint`.                                                                                                                                                |
 | `/opt/var/lib/merlin-airprint/mg6150-airprint.service` | The saved Bonjour service definition.                                                                                                                                                                                |
 | `/opt/etc/init.d/S61merlin-airprint`                   | The router’s service helper. With `--enable-startup`, amtm runs it through its existing boot hooks.                                                                                                                  |
+| `/jffs/scripts/unmount` | With `--enable-startup`, a link to the service helper when this path is unused. It stops the bridge before Merlin unmounts its USB volume. |
 | `/tmp/avahi/services/mg6150-airprint.service`          | The live Bonjour service definition used by Merlin’s Avahi. The helper creates it when publishing the queue and removes it on stop.                                                                                  |
 | `/tmp/avahi/services/mg6150-airscan.service`           | The live scanner advertisement. The helper publishes it when AirSane can reach the Canon. |
 
@@ -152,7 +154,7 @@ sh "$helper" status
 sh "$helper" refresh-supplies
 ```
 
-> Run `sh "$helper" stop` before ejecting the USB stick and `sh "$helper" start` to resume.
+> For manual operation, run `sh "$helper" stop` before ejecting the USB stick and `sh "$helper" start` to resume.
 
 These commands control printing and scanning together. To control scanning separately, use
 `sh "$helper" start-scanner` or `sh "$helper" stop-scanner`.
@@ -184,8 +186,9 @@ sh uninstall-airprint.sh --router USER@ROUTER
 ```
 
 The uninstaller stops printing and scanning and removes their router files, including the Debian filesystem, print
-queue, pending jobs, logs, and Bonjour advertisements. Add `--purge-backups` to delete the timestamped backups created
-by the recovery guide too. [Uninstallation and backup details](docs/manual-recovery.md#uninstall-the-bridge)
+queue, pending jobs, logs, Bonjour advertisements, and the project’s registered unmount link. Add `--purge-backups`
+to delete the timestamped backups created by the recovery guide too.
+[Uninstallation and backup details](docs/manual-recovery.md#uninstall-the-bridge)
 
 ## Build and publish
 
