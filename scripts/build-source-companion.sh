@@ -96,8 +96,10 @@ if [ "$found" != "$requested" ]; then
     exit 1
 fi
 
-cp "$repo_dir/LICENSE" "$repo_dir/THIRD-PARTY-NOTICES.md" "$repo_dir/Dockerfile" "$bundle/"
+cp "$repo_dir/LICENSE" "$repo_dir/THIRD-PARTY-NOTICES.md" "$repo_dir/Dockerfile" "$repo_dir/.dockerignore" "$bundle/"
 cp -R "$repo_dir/patches" "$bundle/"
+tar -xzf "$inputs/$filename" -C "$work" "$installer/printing"
+mv "$work/$installer/printing" "$bundle/"
 cp "$work/usr/local/share/doc/sane-pixma/sane-pixma-scan-job.patch" "$bundle/patches/"
 COPYFILE_DISABLE=1 tar -cf "$work/source.tar" -C "$work" "$name"
 gzip -1n -c "$work/source.tar" > "$archive"

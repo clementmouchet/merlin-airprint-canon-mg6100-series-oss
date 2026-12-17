@@ -45,6 +45,11 @@ configure_queue() {
         sh /bundle/scripts/configure-queue.sh 192.0.2.30 unshared
 }
 configure_queue
+# Simulate the previous 300 dpi, simplex setup on the same device.
+driver=gutenprint.5.3://bjc-PIXMA-MG6150/expert
+/usr/lib/cups/driver/gutenprint.5.3 cat "$driver" > /tmp/old.ppd
+lpadmin -p ci-printer -P /tmp/old.ppd -o Resolution=300dpi -o Duplex=None
+configure_queue
 configure_queue
 lpstat -v ci-printer | grep -Fx 'device for ci-printer: canon-lpd://192.0.2.30/print'
 cat > /tmp/printer-attributes.test <<'IPP_TEST'
@@ -55,7 +60,7 @@ cat > /tmp/printer-attributes.test <<'IPP_TEST'
   ATTR charset attributes-charset utf-8
   ATTR language attributes-natural-language en
   ATTR uri printer-uri $uri
-  ATTR keyword requested-attributes printer-more-info,printer-info,printer-make-and-model,printer-commands,sides-default,sides-supported,urf-supported,printer-type,printer-supply-description
+  ATTR keyword requested-attributes printer-more-info,printer-info,printer-make-and-model,printer-commands,sides-default,sides-supported,urf-supported,printer-type,printer-supply-description,print-quality-supported,printer-resolution-default,printer-resolution-supported,media-type-supported,media-source-supported,media-default,print-color-mode-supported,job-presets-supported
   STATUS successful-ok
   EXPECT printer-more-info OF-TYPE uri
   EXPECT printer-make-and-model OF-TYPE text
@@ -76,8 +81,31 @@ if [ "$actual_model" != "$expected_model" ]; then
 fi
 printf 'Installed model %s\n' "$actual_model"
 grep -F 'printer-commands (keyword) = ReportLevels' /tmp/printer-attributes
-grep -F 'sides-default (keyword) = one-sided' /tmp/printer-attributes
+grep -F 'sides-default (keyword) = two-sided-long-edge' /tmp/printer-attributes
 grep -F 'sides-supported (1setOf keyword) = one-sided,two-sided-long-edge,two-sided-short-edge' /tmp/printer-attributes
+grep -F 'media-default (keyword) = iso_a4_210x297mm' /tmp/printer-attributes
+grep -F 'print-quality-supported (1setOf enum) = draft,normal,high' /tmp/printer-attributes
+grep -F 'printer-resolution-default (resolution) = 600dpi' /tmp/printer-attributes
+grep -F 'printer-resolution-supported (1setOf resolution) = 600dpi,300dpi' /tmp/printer-attributes
+grep -F 'print-color-mode-supported (1setOf keyword) = monochrome,color' /tmp/printer-attributes
+grep -F 'job-presets-supported (1setOf collection)' /tmp/printer-attributes > /tmp/presets
+ppd=/etc/cups/ppd/ci-printer.ppd
+# Only full media presets are advertised. IPP clients should see the same labels as the PPD.
+sed -n 's|^\*APPrinterPreset [^/]*/\([^:]*\): .*\*MediaType .*|\1|p' "$ppd" > /tmp/preset-names
+test "$(wc -l < /tmp/preset-names)" -eq 13
+while IFS= read -r label; do
+    grep -Fq "preset-name=$label print-color-mode=" /tmp/presets || {
+        printf 'Missing AirPrint preset %s\n' "$label" >&2
+        cat /tmp/presets >&2
+        exit 1
+    }
+done < /tmp/preset-names
+grep -Fq 'preset-name=Document - Glossy High (IJ Match) print-color-mode=color print-quality=high sides=one-sided media-col={media-type=photographic-glossy media-source=rear}' /tmp/presets
+grep -Fq 'preset-name=Document - Glossy II High (IJ Match) print-color-mode=color print-quality=high sides=one-sided media-col={media-type=photo-plus-gloss-2 media-source=rear}' /tmp/presets
+grep -Fq 'preset-name=Glossy Photo - High (IJ Match) print-color-mode=color print-quality=high sides=one-sided media-col={media-type=photographic-glossy media-source=rear}' /tmp/presets
+grep -Fq 'preset-name=Black & White Photo - High print-color-mode=monochrome print-quality=high sides=one-sided' /tmp/presets
+grep -Fq 'preset-name=Fast Black & White print-color-mode=monochrome print-quality=draft sides=one-sided' /tmp/presets
+grep -E 'urf-supported .*[, ]RS600(,|$)' /tmp/printer-attributes
 grep -E 'urf-supported .*[, ]DM1(,|$)' /tmp/printer-attributes
 urf=$(awk '/^[[:space:]]*urf-supported \([^)]*\) = / { print $NF; exit }' /tmp/printer-attributes)
 printer_type=$(awk '/^[[:space:]]*printer-type \(enum\) = / { print $NF; exit }' /tmp/printer-attributes)
@@ -94,19 +122,87 @@ grep -F '<txt-record>air=none</txt-record>' /tmp/bonjour.service
 grep -A1 -F '<type>_printer._tcp</type>' /tmp/bonjour.service | grep -F '<port>0</port>'
 grep -F 'printer-more-info (uri) = http://192.0.2.30/' /tmp/printer-attributes
 
-# Render through the real filter because Gutenprint checks the PPD's version prefix.
-ppd=/etc/cups/ppd/ci-printer.ppd
-if ! /usr/sbin/cupsfilter -p "$ppd" -m application/vnd.cups-raster -o Resolution=300dpi \
-        /usr/share/cups/data/default-testpage.pdf > /tmp/sample.raster 2> /tmp/raster.log ||
-    ! PPD="$ppd" /usr/lib/cups/filter/rastertogutenprint.5.3 1 root 'Model validation' 1 '' \
-        /tmp/sample.raster > /tmp/sample.prn 2> /tmp/gutenprint.log; then
-    tail -n 30 /tmp/raster.log /tmp/gutenprint.log >&2
-    exit 1
-fi
-test -s /tmp/sample.prn
-printf 'Gutenprint rendered a document with the versioned PPD.\n'
+# Capture the scheduler's actual output in the isolated container. Neither
+# the LPD backend nor the ink refresh helper may contact a physical printer.
+grep -Fq 'application/vnd.cups-raster 100 rastertomg6100"' "$ppd"
+printf '#!/bin/sh\nexit 0\n' > /usr/lib/cups/filter/canon-ink-levels
+cat > /usr/lib/cups/backend/lpd <<'CAPTURE'
+#!/bin/sh
+set -eu
+cat > /tmp/printing
+mv /tmp/printing /tmp/printed
+CAPTURE
+chmod 0755 /usr/lib/cups/backend/lpd
+print_job() {
+    printf 'Checking %s through IPP\n' "$1"
+    rm -f /tmp/printed
+    cat > /tmp/job.test <<JOB
+{
+  OPERATION Print-Job
+  GROUP operation-attributes-tag
+  ATTR charset attributes-charset utf-8
+  ATTR language attributes-natural-language en
+  ATTR uri printer-uri \$uri
+  ATTR name requesting-user-name ci-client
+  ATTR mimeMediaType document-format $2
+  GROUP job-attributes-tag
+  $4
+  FILE $3
+  STATUS successful-ok
+}
+JOB
+    ipptool -T 10 -t "$uri" /tmp/job.test
+    for attempt in $(seq 1 100); do
+        [ ! -f /tmp/printed ] || break
+        sleep 0.1
+    done
+    tail -c 512 /tmp/printed | grep -aq '<ivec:operation>EndJob</ivec:operation>'
+    header=$(od -An -v -N 1200 -tx1 /tmp/printed | tr -d '[:space:]')
+    shift 4
+    for command do
+        case "$header" in
+            *"$command"*) ;;
+            *) printf 'Missing Canon command %s.\n' "$command" >&2; exit 1 ;;
+        esac
+    done
+}
 
-# Hold the document so the test only exercises IPP submission in this container.
+pdf=/usr/share/cups/data/default-testpage.pdf
+print_job 'default duplex' application/pdf "$pdf" '' 1b28240900010002000000000002 1b2864040002580258 1b284c0400434d594b
+print_job 'fast pigment black' application/pdf "$pdf" '
+  ATTR enum print-quality 3
+  ATTR keyword print-color-mode monochrome
+  ATTR keyword sides one-sided' 1b28640400012c012c 1b284c01004b
+print_job 'glossy document' application/pdf "$pdf" '
+  ATTR name APPrinterPreset DocumentGlossyIJ' 1b2864040002580258 1b28630300300503 1b286c0300340500 1b284c0500434d596b48
+print_job 'Glossy II document' application/pdf "$pdf" '
+  ATTR name APPrinterPreset DocumentGlossy2IJ' 1b2864040002580258 1b28630300301d03 1b286c0300342300 1b284c0500434d596b48
+# A photo media request without sides must override the document default.
+/usr/sbin/cupsfilter -p "$ppd" -m image/urf -o sides=one-sided -o media=w288h432 "$pdf" \
+    > /tmp/photo.urf 2> /tmp/urf.log || { tail -30 /tmp/urf.log >&2; exit 1; }
+print_job 'glossy Apple Raster' image/urf /tmp/photo.urf '
+  ATTR enum print-quality 5
+  ATTR collection media-col {
+    MEMBER keyword media-type photographic-glossy
+    MEMBER keyword media-source rear
+    MEMBER collection media-size {
+      MEMBER integer x-dimension 10160
+      MEMBER integer y-dimension 15240
+    }
+  }' 1b2864040002580258 1b28630300300503 1b286c0300340500 1b284c0500434d596b48
+print_job 'printable disc hub' application/pdf "$pdf" '
+  ATTR enum print-quality 5
+  ATTR keyword sides one-sided
+  ATTR collection media-col {
+    MEMBER keyword media-source cd
+    MEMBER keyword media-type disc-compat-hub
+    MEMBER collection media-size {
+      MEMBER integer x-dimension 11606
+      MEMBER integer y-dimension 11606
+    }
+  }' 1b28630300300c03 1b286c03003a1200
+
+# A client without a local account can still submit a held job.
 client=airprint-client
 if getent passwd "$client" >/dev/null; then
   printf 'The CI print client must have no local account.\n' >&2

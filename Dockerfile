@@ -39,7 +39,7 @@ RUN set -eu; \
     apt-get build-dep -y -qq --arch-only --no-install-recommends "cups=$version"; \
     apt-get source -qq "cups=$version"
 
-COPY patches/cups-nonlocal-printing.patch patches/cups-printer-webpage.patch patches/cups-supply-description.patch /tmp/
+COPY patches/cups-nonlocal-printing.patch patches/cups-printer-webpage.patch patches/cups-supply-description.patch patches/cups-airprint-presets.patch /tmp/
 RUN <<'BUILD'
 set -eu
 version=$(dpkg-query -W -f='${Version}' cups-daemon)
@@ -51,12 +51,30 @@ if [ "$version" = 2.4.2-3+deb12u10 ]; then
     patch -p1 --fuzz=0 < /tmp/cups-nonlocal-printing.patch
 fi
 patch -p1 --fuzz=0 < /tmp/cups-printer-webpage.patch
+patch -p1 --fuzz=0 < /tmp/cups-airprint-presets.patch
 DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -B -uc -us --jobs=4
 cd /build
 dpkg-deb -x "cups-daemon_${version#*:}_$(dpkg --print-architecture).deb" /tmp/package
 install -m 0755 /tmp/package/usr/sbin/cupsd /out/cupsd
 printf '%s\n' "$version" > /out/cupsd.debian-version
 BUILD
+
+FROM runtime AS printer-build
+WORKDIR /build
+RUN set -eu; \
+    version="$(dpkg-query -W -f='${source:Version}' printer-driver-gutenprint)"; \
+    sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/debian.sources; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get update -qq; \
+    apt-get install -y -qq --no-install-recommends build-essential dpkg-dev autoconf libcups2-dev libcupsimage2-dev; \
+    apt-get source -qq "gutenprint=$version"
+
+COPY printing/gutenprint/ /build/printing/gutenprint/
+COPY printing/reference/tables/ /build/printing/reference/tables/
+COPY printing/build-filter /build/printing/
+RUN cd /build/gutenprint-*/ && bash /build/printing/build-filter
+COPY printing/tests/ /build/printing/tests/
+RUN sh /build/printing/tests/test-print-settings /out/usr/local/share/merlin-airprint/mg6150.ppd /out/usr/lib/cups/filter/rastertomg6100
 
 FROM runtime AS scanner-build
 
@@ -104,6 +122,7 @@ printf '%s\n' 1.4.0 > /out/share/doc/sane-pixma/source-version
 BUILD
 
 FROM runtime AS patched
+COPY --from=printer-build /out/ /
 COPY --from=scheduler-build /out/ /usr/local/libexec/merlin-airprint/
 COPY --from=scanner-build /out/airsaned /usr/local/sbin/airsaned
 COPY --from=scanner-build /out/doc/ /usr/local/share/doc/airsane/

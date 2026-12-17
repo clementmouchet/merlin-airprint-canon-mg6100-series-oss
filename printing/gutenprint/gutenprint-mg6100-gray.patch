@@ -1,0 +1,239 @@
+--- a/src/main/canon-modes.h
++++ b/src/main/canon-modes.h
+@@ -112,6 +112,7 @@
+ #define MODE_FLAG_COLOR 0x200          /* selection of color cartridge: replacement modes */
+ #define MODE_FLAG_PHOTO 0x400          /* selection of photo color cartridge in BJC series printers (in lieu of color and black, or combined color/black) */
+ #define MODE_FLAG_NODUPLEX 0x800       /* selection of mode for duplex: list modes that do not work for duplex---skip these in mode searches  */
++#define MODE_FLAG_DYE_MONO 0x1000      /* Glossy photo black and grey only, in a colour raster */
+   const canon_delay_t* delay;          /* delay settings for this printmode */
+   const double density;                /* density multiplier    */
+   const double gamma;                  /* gamma multiplier      */
+@@ -4096,11 +4097,28 @@
+ };
+ DECLARE_MODES(canon_PIXMA_MG5700,1);
+ 
+-/* for this printer most photo modes have grey (H) ink. */
++/* MG6100 glossy photo, 600 dpi. The 30 positions are ESC (t slots,
++ * not raster order. H is a light shade of dye black k. Its relative
++ * density is an initial estimate, separate from the device dot levels. */
++static const canon_inkset_t canon_MG6100_gray_high_inkset[30] = {
++  [1] = {'C', 1.0, &canon_4b_8l_ink},
++  [3] = {'M', 1.0, &canon_4b_8l_ink},
++  [5] = {'Y', 1.0, &canon_2b_4l_ink},
++  [7] = {'k', 1.0, &canon_2b_4l_ink},
++  [9] = {'H', 0.33, &canon_4b_8l_ink}
++};
++static const canon_inkset_t canon_MG6100_gray_inkset[30] = {
++  [1] = {'C', 1.0, &canon_4b_6l_ink},
++  [3] = {'M', 1.0, &canon_4b_6l_ink},
++  [5] = {'Y', 1.0, &canon_2b_4l_ink},
++  [7] = {'k', 1.0, &canon_2b_4l_ink},
++  [9] = {'H', 0.33, &canon_4b_6l_ink}
++};
++
+ static const canon_mode_t canon_PIXMA_MG6100_modes[] = {
+   /* plain modes --- duplex no mono CMYK */
+   {  600, 600,CANON_INK_K|CANON_INK_CMYK,"600x600dpi_high",N_("600x600 DPI HIGH"),INKSET(30_K2C6M6Y4k4),16,MODE_FLAG_EXTENDED_T|MODE_FLAG_NODUPLEX,NULL,1.0,1.0,NULL,NULL,NULL,3},
+-  {  600, 600,CANON_INK_CMYK,"600x600dpi_high2",N_("600x600 DPI HIGH (duplex)"),INKSET(30_K2C3M3Y2k3_c),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,2},
++  {  600, 600,CANON_INK_CMYK,"600x600dpi_high2",N_("600x600 DPI HIGH (duplex)"),INKSET(30_K2C3M3Y2k3_c),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,3},
+   {  600, 600,CANON_INK_K|CANON_INK_CMYK,"600x600dpi",N_("600x600 DPI"),INKSET(30_K2C3M3Y2k3_c),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,2},
+   {  300, 300,CANON_INK_K|CANON_INK_CMYK,"300x300dpi",N_("300x300 DPI"),INKSET(30_K2C2M2Y2),8,MODE_FLAG_EXTENDED_T|MODE_FLAG_IP8500,NULL,1.0,1.0,NULL,NULL,NULL,1},
+   /* photo modes CMYk */
+@@ -4118,6 +4136,12 @@
+   {  600, 600,CANON_INK_K|CANON_INK_CMYKk,"600x600dpi_std3",N_("600x600 DPI Env/Hagaki"),INKSET(30_K2C3M3Y2k3on_c),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,2},
+   /* T-Shirt CMYk */
+   {  600, 600,CANON_INK_CMYK,"600x600dpi_tshirt",N_("600x600 DPI T-SHIRT"),INKSET(30_M8K8m4k4),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,3},
++  /* Append to preserve resolution indices used by older PPDs. */
++  {  600, 600,CANON_INK_CMYK,"600x600dpi_photohighgray",N_("600x600 DPI PHOTO High"),INKSET(MG6100_gray_high),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,3},
++  {  600, 600,CANON_INK_CMYK,"600x600dpi_photogray",N_("600x600 DPI PHOTO with Gray"),INKSET(MG6100_gray),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,2},
++  {  600, 600,CANON_INK_CMYK,"600x600dpi_photohighmono",N_("600x600 DPI PHOTO HIGH Black and Gray"),INKSET(MG6100_gray_high),16,MODE_FLAG_EXTENDED_T|MODE_FLAG_DYE_MONO,NULL,1.0,1.0,NULL,NULL,NULL,3},
++  {  600, 600,CANON_INK_CMYK,"600x600dpi_photomono",N_("600x600 DPI PHOTO Black and Gray"),INKSET(MG6100_gray),16,MODE_FLAG_EXTENDED_T|MODE_FLAG_DYE_MONO,NULL,1.0,1.0,NULL,NULL,NULL,2},
++  {  600, 600,CANON_INK_CMYK,"600x600dpi_photoij",N_("600x600 DPI PHOTO High IJ Match"),INKSET(MG6100_gray_high),16,MODE_FLAG_EXTENDED_T,NULL,1.0,1.0,NULL,NULL,NULL,3},
+ };
+ DECLARE_MODES(canon_PIXMA_MG6100,2);
+ 
+--- a/src/main/canon-media-mode.h
++++ b/src/main/canon-media-mode.h
+@@ -12131,8 +12131,8 @@
+ DECLARE_MODEUSES(canon_PIXMA_MG5700);
+ 
+ /* ----------------------------------- Canon MG6100  ----------------------------------- */
+-/* most photo modes use gray ink which is unsupported */
+-/* TODO: mono modes for photo media */
++/* Glossy color and mono modes with gray follow the legacy modes
++ * to keep the existing resolution indices stable. */
+ static const char* canon_PIXMA_MG6100_modeuses_plain[] = {
+   "600x600dpi_high",
+   "600x600dpi_high2",/* duplex */
+@@ -12141,19 +12141,27 @@
+   NULL
+   };
+ 
+-/* unsupported*/
+ static const char* canon_PIXMA_MG6100_modeuses_PPplusG2[] = {
+   "600x600dpi_photohigh",/*stand-in*/
+   "600x600dpi_photo",/*stand-in*/
+   "600x600dpi_photo2",/*stand-in*/
++  "600x600dpi_photohighgray",
++  "600x600dpi_photogray",
++  "600x600dpi_photohighmono",
++  "600x600dpi_photomono",
++  "600x600dpi_photoij",
+   NULL
+ };
+ 
+-/* unsupported*/
+ static const char* canon_PIXMA_MG6100_modeuses_PPpro[] = {
+   "600x600dpi_photohigh",/*stand-in*/
+   "600x600dpi_photo",/*stand-in*/
+   "600x600dpi_photo2",/*stand-in*/
++  "600x600dpi_photohighgray",
++  "600x600dpi_photogray",
++  "600x600dpi_photohighmono",
++  "600x600dpi_photomono",
++  "600x600dpi_photoij",
+   NULL
+ };
+ 
+--- a/src/main/print-canon.c
++++ b/src/main/print-canon.c
+@@ -2429,6 +2429,10 @@
+       stp_set_string_parameter(v, "PrintingMode", "Color");
+   }
+ 
++  /* Mode selection can replace the strings cached before the ink checks. */
++  printing_mode = stp_get_string_parameter(v, "PrintingMode");
++  ink_type = stp_get_string_parameter(v, "InkType");
++  ink_set = stp_get_string_parameter(v, "InkSet");
+   if (printing_mode) {
+     stp_dprintf(STP_DBG_CANON, v,"DEBUG: Gutenprint: Final PrintingMode %s\n",printing_mode);
+   } else { /* should not happen */
+@@ -5614,6 +5618,10 @@
+              privdata->buf_length_max = current->buf_length;
+         /* allocate buffer for the raster data */
+         current->buf = stp_zalloc(current->buf_length + 1);
++        /* Keep the CMY planes required by the glossy protocol blank.
++         * Only photo black and its grey subchannel receive dither data. */
++        if ((privdata->mode->flags & MODE_FLAG_DYE_MONO) && channel != STP_ECOLOR_K)
++          return 0;
+         /* add channel to the dither engine */
+         stp_dither_add_channel(v, current->buf , channel , subchannel);
+ 
+@@ -5672,10 +5680,12 @@
+         channel = channel_order[channel_idx];
+ 	stp_dprintf(STP_DBG_CANON, v, "canon_setup_channels: channel %d\n", channel);
+         if(channel == STP_ECOLOR_K && privdata->used_inks & CANON_INK_K_MASK){ /* black channel */
+-            /* find K and k inks */
++            /* An active H is a second shade of k. Other models have
++             * zero-density H placeholders that must stay inactive. */
+             for(i=0;i<privdata->mode->num_inks;i++){
+                 const canon_inkset_t* ink = &privdata->mode->inks[i];
+-                if(ink->channel == primary[channel] || ink->channel == secondary[channel]) {
++                if(ink->channel == primary[channel] || ink->channel == secondary[channel] ||
++                   (ink->channel == 'H' && ink->density > 0.0)) {
+                     subchannel += canon_setup_channel(v,privdata,channel,subchannel,ink,&shades);
+ 		    /* Gernot: add */
+ 		    stp_dprintf(STP_DBG_CANON, v, "canon_setup_channels: got a black channel\n");
+@@ -5704,6 +5714,14 @@
+         /* set inks and density */
+         if(shades){
+           stp_dither_set_inks_full(v,channel, subchannel, shades, 1.0, ink_darkness[channel]);
++          if (is_black_channel && subchannel == 2 &&
++              privdata->channel_order[privdata->num_channels - 1] == 'H') {
++            /* The splitter takes light-to-dark weights and emits them
++             * in reverse order. Keep the dither buffers and drop sizes
++             * in printer order (2-bit k, 4-bit H). */
++            stp_channel_add(v, channel, 0, shades[0].value);
++            stp_channel_add(v, channel, 1, shades[1].value);
++          }
+           for(i=0;i<subchannel;i++){
+             double density = get_double_param(v, primary_density_control[channel]) * get_double_param(v, "Density");
+ 	    stp_dprintf(STP_DBG_CANON, v, "canon_setup_channels: loop subchannels for shades %d\n", i);
+@@ -5871,6 +5889,8 @@
+     stp_curve_destroy(ret);
+   }
+ }
++
++#include "mg6100-ij.h"
+ 
+ /*
+  * 'canon_print()' - Print an image to a CANON printer.
+@@ -5909,6 +5929,7 @@
+ #endif
+   double        k_upper, k_lower;
+   unsigned char *cd_mask = NULL;
++  mg6100_ij_t ij = {0};
+   double outer_r_sq = 0;
+   double inner_r_sq = 0;
+   unsigned char* weave_cols[4] ; /* TODO clean up weaving code to be more generic */
+@@ -6094,7 +6115,9 @@
+   stp_dprintf(STP_DBG_CANON, v,"density is %f\n",
+                stp_get_float_parameter(v, "Density"));
+ 
+-  if(privdata.used_inks & CANON_INK_CMYK_MASK)
++  if (privdata.mode->flags & MODE_FLAG_DYE_MONO)
++    stp_set_string_parameter(v, "STPIOutputType", "Grayscale");
++  else if(privdata.used_inks & CANON_INK_CMYK_MASK)
+     stp_set_string_parameter(v, "STPIOutputType", "KCMY");
+   else if(privdata.used_inks & CANON_INK_CMY_MASK)
+     stp_set_string_parameter(v, "STPIOutputType", "CMY");
+@@ -6286,7 +6309,9 @@
+ #if 0
+   out_channels = stp_color_init(v, image, 65536);
+ #endif
+-  (void) stp_color_init(v, image, 65536);
++  mg6100_ij_init(v, image, &privdata, &ij);
++  if (!ij.row)
++    (void) stp_color_init(v, image, 65536);
+   stp_allocate_component_data(v, "Driver", NULL, NULL, &privdata);
+ 
+   privdata.emptylines = 0;
+@@ -6303,11 +6328,12 @@
+     {
+       errlast = errline;
+       duplicate_line = 0;
+-      if (stp_color_get_row(v, image, errline, &zero_mask))
+-	{
+-	  status = 2;
+-	  break;
+-	}
++      if (ij.row ? mg6100_ij_row(image, errline, &ij, &zero_mask)
++                 : stp_color_get_row(v, image, errline, &zero_mask))
++        {
++          status = 2;
++          break;
++        }
+     }
+     if (print_cd)
+       {
+@@ -6334,7 +6360,10 @@
+ 	      }
+ 	  }
+       }
+-    stp_dither(v, y, duplicate_line, zero_mask, cd_mask);
++    if (ij.row)
++      stp_dither_internal(v, y, ij.row, duplicate_line, zero_mask, cd_mask);
++    else
++      stp_dither(v, y, duplicate_line, zero_mask, cd_mask);
+     if ( privdata.mode->flags & MODE_FLAG_WEAVE )
+         stp_write_weave(v, weave_cols);
+     else if ( caps->features & CANON_CAP_I)
+@@ -6380,6 +6409,8 @@
+   * Cleanup...
+   */
+ 
++  if (ij.row)
++    stp_free(ij.row);
+   stp_free(privdata.fold_buf);
+   stp_free(privdata.comp_buf);
+ 
+@@ -6509,7 +6540,8 @@
+     /* calculate the number of compressed bytes that can be sent directly */
+     offset2   = offset / pixels_per_byte;
+     /* calculate the number of (uncompressed) bits that have to be added to the raster data */
+-    bitoffset = (offset % pixels_per_byte) * 2; /* not sure what this value means */
++    /* Tray G starts on an odd pixel. Shift a full nibble for C and M. */
++    bitoffset = (offset % pixels_per_byte) * 4;
+   }
+   else if (bits==8) {
+     stp_fold_8bit(line,length,pd->fold_buf);

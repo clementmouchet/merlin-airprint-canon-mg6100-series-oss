@@ -8,7 +8,7 @@ queue=${AIRPRINT_QUEUE:-merlin-airprint}
 display_name=${AIRPRINT_NAME:-Canon PIXMA MG6150 (AirPrint)}
 resource=${AIRPRINT_RESOURCE:-auto}
 print_stack=${AIRPRINT_STACK-}
-driver=gutenprint.5.3://bjc-PIXMA-MG6150/expert
+driver=/usr/local/share/merlin-airprint/mg6150.ppd
 
 fail() {
     printf '%s\n' "$*" >&2
@@ -55,7 +55,7 @@ exec 9>/run/cups/merlin-airprint-queue.lock
 flock -n 9 || fail 'Another Canon queue configuration is in progress.'
 
 work=$(mktemp -d /var/tmp/merlin-airprint-queue.XXXXXX)
-trap 'rm -f "$work/driver.ppd" "$work/normalized.ppd" "$work/models" "$work/lpstat.err"; rmdir "$work"' 0
+trap 'rm -f "$work/normalized.ppd" "$work/lpstat.err"; rmdir "$work"' 0
 trap 'exit 1' HUP INT TERM
 
 existing=no
@@ -66,24 +66,20 @@ if destination=$(lpstat -v "$queue" 2> "$work/lpstat.err"); then
         *) fail "Existing queue $queue targets a different device." ;;
     esac
     [ -r "$ppd" ] || fail "Existing queue $queue has no readable PPD."
-    original_ppd=$ppd
+    grep -Eq '^\*NickName:[[:space:]]*"Canon PIXMA MG6150 - CUPS\+Gutenprint v[^"]+"[[:space:]]*$' "$ppd" ||
+        fail 'The PPD is not the Canon PIXMA MG6150 Gutenprint driver.'
 else
     grep -Fxq "lpstat: Invalid destination name in list \"$queue\"." "$work/lpstat.err" || {
         cat "$work/lpstat.err" >&2
         fail "Could not inspect queue $queue."
     }
     [ ! -e "$ppd" ] || fail "Existing PPD without a registered queue: $ppd"
-    lpinfo -m > "$work/models"
-    awk -v driver="$driver" '$1 == driver { found=1 } END { exit !found }' "$work/models" ||
-        fail 'The Canon PIXMA MG6150 Gutenprint driver is unavailable.'
-    /usr/lib/cups/driver/gutenprint.5.3 cat "$driver" > "$work/driver.ppd"
-    original_ppd=$work/driver.ppd
 fi
 
-grep -Eq '^\*NickName:[[:space:]]*"Canon PIXMA MG6150 - CUPS\+Gutenprint v[^"]+"[[:space:]]*$' "$original_ppd" ||
-    fail 'The PPD is not the Canon PIXMA MG6150 Gutenprint driver.'
-
-# CUPS derives the AirPrint RS value from the first PPD resolution choice.
+# Refresh existing MG6150 queues from the matching template, including
+# installations that still point at Debian's original Gutenprint filter.
+[ -x /usr/lib/cups/filter/rastertomg6100 ] && [ -r "$driver" ] ||
+    fail 'The patched MG6100 filter and PPD are required.'
 # Gutenprint expects its version at a fixed position in the PPD nickname.
 have_ink_filter=0
 if [ -x /usr/lib/cups/filter/canon-ink-levels ]; then have_ink_filter=1; fi
@@ -96,41 +92,23 @@ awk -v supplies="$have_ink_filter" -v stack="$print_stack" '
         sub(/"[[:space:]]*$/, " (" stack ")\"")
         if (length($0) - index($0, "\"") - 1 > 127) exit 1
     }
-    /^\*Resolution 300dpi\// { preferred=count+1; matches++ }
-    /^\*PageSize A4\// { a4=1 }
-    /^\*ColorModel RGB\// { rgb=1 }
-    /^\*Duplex None[/:]/ { one_sided=1 }
-    { lines[++count]=$0 }
+    { print }
     END {
-        if (matches != 1 || !a4 || !rgb || !one_sided) exit 1
-        for (i=1; i<=count; i++) {
-            if (lines[i] ~ /^\*Resolution / && !placed) {
-                print lines[preferred]
-                placed=1
-            }
-            if (i != preferred) print lines[i]
-        }
         if (supplies) {
             print "*cupsCommands: \"ReportLevels\""
             print "*cupsFilter: \"application/vnd.cups-command 0 canon-ink-levels\""
         }
     }
-' "$original_ppd" > "$work/normalized.ppd" || fail 'Cannot normalize the Canon PPD defaults and model name.'
+' "$driver" > "$work/normalized.ppd" || fail 'Cannot label the MG6150 PPD.'
 
 if [ "$existing" = no ]; then
     lpadmin -p "$queue" -E -D "$display_name" -L "$location" -v "$device_uri" \
-        -P "$work/normalized.ppd" -o PageSize=A4 -o ColorModel=RGB -o Resolution=300dpi -o Duplex=None \
-        -o "$webpage_option" -o "printer-is-shared=${share:-false}"
+        -P "$work/normalized.ppd" -o "$webpage_option" -o "printer-is-shared=${share:-false}"
 else
-    if ! cmp -s "$ppd" "$work/normalized.ppd" ||
-        ! grep -Fxq '*DefaultPageSize: A4' "$ppd" ||
-        ! grep -Fxq '*DefaultColorModel: RGB' "$ppd" ||
-        ! grep -Fxq '*DefaultResolution: 300dpi' "$ppd" ||
-        ! grep -Fxq '*DefaultDuplex: None' "$ppd"; then
+    if ! cmp -s "$ppd" "$work/normalized.ppd"; then
         jobs=$(lpstat -W not-completed -o "$queue")
         [ -z "$jobs" ] || fail "Wait for active $queue jobs before applying PPD defaults."
-        lpadmin -p "$queue" -P "$work/normalized.ppd" \
-            -o PageSize=A4 -o ColorModel=RGB -o Resolution=300dpi -o Duplex=None
+        lpadmin -p "$queue" -P "$work/normalized.ppd"
     fi
     set -- -p "$queue" -L "$location" -o "$webpage_option"
     if [ "$destination" = "device for $queue: $lpd_uri" ]; then

@@ -32,7 +32,7 @@ fi
 
 render_bonjour() {
     sh "$render" bonjour 00000000-0000-4000-8000-000000000000 router 192.0.2.30 \
-        canon 'Canon & Router <Test>' 'SRGB24,RS300,DM1' 12 "$@"
+        canon 'Canon & Router <Test>' 'SRGB24,RS600,DM1' 12 "$@"
 }
 
 render_bonjour 'Canon MG6120 & Series' '(Canon MG6120 & Series)' > "$work/bonjour.service"

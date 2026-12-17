@@ -131,6 +131,10 @@ start_scanner() {
     lan_ip=$(nvram get lan_ipaddr)
     IFS= read -r lan_interface < "$scanner_config/lan-interface" || return 1
     [ -n "$lan_ip" ] && [ "$lan_interface" = "$(nvram get lan_ifname)" ] || return 1
+    # An unpublished instance may have started while the Canon was offline.
+    if scanner_running && [ ! -s "$scanner_live" ] && ! scanner_uuid "$lan_ip" >/dev/null; then
+        stop_scanner 15 || return 1
+    fi
     if ! scanner_running; then
         withdraw_scanner || return 1
         [ -s "$scanner_config/access.conf" ] &&
@@ -169,7 +173,7 @@ start_scanner() {
         sleep 1
     done
     report_error "The Canon scan service did not answer on the LAN. See $root/var/log/airsane.log."
-    stop_scanner
+    stop_scanner 15
     return 1
 }
 

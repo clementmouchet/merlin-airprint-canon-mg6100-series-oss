@@ -19,8 +19,13 @@ sh scripts/build-bundle.sh build/test-installer
 sh tests/run.sh build/test-installer/merlin-airprint-canon-mg6100-series-oss-patched.tar.gz
 ```
 
+The Docker build runs [filter tests](../printing/tests/test-print-settings) on Debian’s patched Gutenprint.
+They check the IJ Match tables selected by each preset, decode neutral ramps and both CD masks, and verify that
+incompatible paper and tray choices fail before any Canon commands are written.
+
 The suite checks archive checksums, the CUPS scheduler and libraries, the installed model, Bonjour metadata, IPP
-submission, and offline rendering through Gutenprint. It uses stubbed ink reports and LPD delivery to verify CUPS
+preset discovery and migration from the older single-sided PPD. It captures the Canon data produced by the full
+PDF and Apple Raster pipelines for duplex, draft monochrome, glossy photo and CD jobs. It uses stubbed ink reports and LPD delivery to verify CUPS
 supply attributes and backend error handling in the container. The scanner check uses SANE's software test backend to
 verify that AirSane serves eSCL capabilities, completes a flatbed scan and returns a PNG, and closes its listener on
 shutdown. It also checks that the scanner web interface is disabled.
