@@ -1,0 +1,105 @@
+--- a/scheduler/printers.c
++++ b/scheduler/printers.c
+@@ -3873,6 +3873,63 @@
+ 
+ 
+ /*
++ * Publish the full Merlin presets to driverless clients. Use the same
++ * option mappings as get_options() so that a returned media-col round
++ * trips to the PPD choices. Leave sheet size up to the client except for
++ * the fixed disc tray. Generic colour/quality mappings have no media.
++ */
++
++static void
++add_merlin_presets(cupsd_printer_t *p, ppd_file_t *ppd)
++{
++  ipp_attribute_t *presets = NULL;
++  ppd_attr_t *a;
++
++  for (a = ppdFindAttr(ppd, "APPrinterPreset", NULL); a;
++       a = ppdFindNextAttr(ppd, "APPrinterPreset", NULL))
++  {
++    cups_option_t *options = NULL;
++    int n = _ppdParseOptions(a->value, 0, &options, _PPD_PARSE_OPTIONS);
++    const char *media = _ppdCacheGetType(p->pc, cupsGetOption("MediaType", n, options));
++    const char *source = _ppdCacheGetSource(p->pc, cupsGetOption("InputSlot", n, options));
++    const char *colour = cupsGetOption("ColorModel", n, options);
++    const char *quality = cupsGetOption("cupsPrintQuality", n, options);
++    const char *duplex = cupsGetOption("Duplex", n, options);
++    const char *page = cupsGetOption("PageSize", n, options);
++    pwg_size_t *size = page ? _ppdCacheGetSize(p->pc, page) : NULL;
++
++    if (media && source && colour && quality && duplex && (!page || size))
++    {
++      ipp_t *preset = ippNew();
++      ipp_t *col = size ? new_media_col(size) : ippNew();
++
++      /* AirPrint displays preset-name directly. Keep the PPD key for APPrinterPreset jobs. */
++      ippAddString(preset, IPP_TAG_ZERO, IPP_TAG_NAME, "preset-name", NULL,
++                   a->text[0] ? a->text : a->spec);
++      ippAddString(preset, IPP_TAG_ZERO, IPP_TAG_KEYWORD, "print-color-mode", NULL,
++                   !strcmp(colour, "Gray") ? "monochrome" : "color");
++      ippAddInteger(preset, IPP_TAG_ZERO, IPP_TAG_ENUM, "print-quality",
++                    !strcmp(quality, "High") ? IPP_QUALITY_HIGH :
++                    !strcmp(quality, "Draft") ? IPP_QUALITY_DRAFT : IPP_QUALITY_NORMAL);
++      ippAddString(preset, IPP_TAG_ZERO, IPP_TAG_KEYWORD, "sides", NULL,
++                   !strcmp(duplex, "None") ? "one-sided" : "two-sided-long-edge");
++      ippAddString(col, IPP_TAG_ZERO, IPP_TAG_KEYWORD, "media-type", NULL, media);
++      ippAddString(col, IPP_TAG_ZERO, IPP_TAG_KEYWORD, "media-source", NULL, source);
++      ippAddCollection(preset, IPP_TAG_ZERO, "media-col", col);
++      if (presets)
++        ippSetCollection(p->ppd_attrs, &presets, ippGetCount(presets), preset);
++      else
++        presets = ippAddCollection(p->ppd_attrs, IPP_TAG_PRINTER, "job-presets-supported", preset);
++      ippDelete(col);
++      ippDelete(preset);
++    }
++
++    cupsFreeOptions(n, options);
++  }
++}
++
++
++/*
+  * 'load_ppd()' - Load a cached PPD file, updating the cache as needed.
+  */
+ 
+@@ -4104,6 +4161,9 @@
+     ippAddIntegers(p->ppd_attrs, IPP_TAG_PRINTER, IPP_TAG_ENUM,
+                    "print-quality-supported", num_qualities, qualities);
+ 
++    if (p->pc && ppdFindOption(ppd, "MGGlossyInk"))
++      add_merlin_presets(p, ppd);
++
+     if (ppd->nickname)
+     {
+      /*
+--- a/scheduler/job.c
++++ b/scheduler/job.c
+@@ -3793,6 +3793,26 @@
+       num_pwgppds = cupsAddOption("MediaType", ppd, num_pwgppds, &pwgppds);
+     }
+ 
++    /* A media-only AirPrint request must not inherit the document
++     * duplex default. Resolve it before PDF layout and rasterisation.
++     * Explicit sides, tray and quality choices still reach the filter. */
++    if (ippFindAttribute(job->printer->ppd_attrs, "job-presets-supported", IPP_TAG_BEGIN_COLLECTION))
++    {
++      const char *media = cupsGetOption("MediaType", num_pwgppds, pwgppds);
++      if (!media)
++        media = ippGetString(ippFindAttribute(job->attrs, "MediaType", IPP_TAG_ZERO), 0, NULL);
++
++      if (media && strcmp(media, "Plain") && strcmp(media, "Hagaki") && strcmp(media, "HagakiA"))
++      {
++        if (!ippFindAttribute(job->attrs, "sides", IPP_TAG_ZERO) &&
++            !ippFindAttribute(job->attrs, "Duplex", IPP_TAG_ZERO))
++          num_pwgppds = cupsAddOption("Duplex", "None", num_pwgppds, &pwgppds);
++        if (!ippFindAttribute(job->attrs, "print-quality", IPP_TAG_ZERO) &&
++            !ippFindAttribute(job->attrs, "cupsPrintQuality", IPP_TAG_ZERO))
++          num_pwgppds = cupsAddOption("cupsPrintQuality", "High", num_pwgppds, &pwgppds);
++      }
++    }
++
+     if (!ippFindAttribute(job->attrs, "PageRegion", IPP_TAG_ZERO) &&
+ 	!ippFindAttribute(job->attrs, "PageSize", IPP_TAG_ZERO) &&
+ 	(ppd = _ppdCacheGetPageSize(pc, job->attrs, NULL, &exact)) != NULL)

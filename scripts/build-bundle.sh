@@ -45,7 +45,7 @@ done
 sh "$repo_dir/scripts/build-rootfs.sh" "$bundle"
 cp "$repo_dir/README.md" "$repo_dir/LICENSE" "$repo_dir/THIRD-PARTY-NOTICES.md" \
     "$repo_dir/Dockerfile" "$repo_dir/.dockerignore" "$bundle/"
-cp -R "$repo_dir/config" "$repo_dir/scripts" "$repo_dir/patches" "$repo_dir/docs" "$bundle/"
+cp -R "$repo_dir/config" "$repo_dir/scripts" "$repo_dir/patches" "$repo_dir/printing" "$repo_dir/docs" "$bundle/"
 install -m 0755 "$repo_dir/scripts/install-airprint.sh" "$repo_dir/scripts/uninstall-airprint.sh" "$bundle/"
 COPYFILE_DISABLE=1 tar -cf "$work/bundle.tar" -C "$work" "$name"
 gzip -1n -c "$work/bundle.tar" > "$archive"

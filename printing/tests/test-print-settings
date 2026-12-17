@@ -1,0 +1,94 @@
+#!/bin/sh
+# Exercise the installed filter offline. No CUPS server or printer is needed.
+set -eu
+export LC_ALL=C PPD=$1 STP_DEBUG=64
+filter=$2
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+cc -O2 -Wall -Wextra -Wno-deprecated-declarations "$(dirname "$0")/test-photo-shadows.c" \
+    -o "$work/ramp" -lcups -lm
+
+render() {
+    "$work/ramp" "${2:---raster}" "$1" > "$work/input.raster" || exit 1
+    "$filter" 1 build 'Test MG6100' 1 "$1" "$work/input.raster" > "$work/job" 2> "$work/log"
+}
+
+check() {
+    printf 'Checking %s (%s)\n' "$1" "$2"
+    if ! render "$2" "${3:-}" || ! grep -q "MG6100 IJ Match: $1$" "$work/log" ||
+       ! tail -c 512 "$work/job" | grep -aq '<ivec:operation>EndJob</ivec:operation>'; then
+        tail -40 "$work/log" >&2
+        printf 'Expected a complete job with the %s ink table.\n' "$1" >&2
+        exit 1
+    fi
+    header=$(od -An -v -N 1200 -tx1 "$work/job" | tr -d '[:space:]')
+}
+
+# Check the Canon feed, paper, quality and ink commands, independently of the log.
+command_bytes() {
+    for bytes do
+        case "$header" in
+            *"$bytes"*) ;;
+            *) printf 'Missing Canon command %s.\n' "$bytes" >&2; exit 1 ;;
+        esac
+    done
+}
+
+paper=PageSize=w288h432
+check duplex "$paper"
+command_bytes 1b28240900010002000000000002 1b284c0400434d594b
+check duplex "$paper APPrinterPreset=DocumentColorDuplex"
+check duplex_gray "$paper APPrinterPreset=DocumentGrayDuplex"
+check plain "$paper APPrinterPreset=DocumentColorSimplex"
+check plain_gray "$paper APPrinterPreset=DocumentGraySimplex"
+command_bytes 1b284c01004b
+check fast_gray "$paper APPrinterPreset=FastBlackWhite"
+command_bytes 1b28640400012c012c 1b28630300310001 1b284c01004b
+
+check plain_high "$paper APPrinterPreset=HighColor Duplex=None"
+check plain_high_gray "$paper APPrinterPreset=HighGrayscale Duplex=None"
+check fast "$paper print-quality=3 sides=one-sided"
+check fast_duplex "$paper print-quality=3 sides=two-sided-long-edge"
+check fast_duplex_gray "$paper print-quality=3 print-color-mode=monochrome sides=two-sided-short-edge"
+check glossy "$paper MediaType=GlossyPaper Resolution=300dpi print-quality=5 Duplex=None"
+command_bytes 1b2864040002580258 1b28630300300503
+check matte "$paper APPrinterPreset=MattePhoto"
+command_bytes 1b28630300300a03 1b286c0300341000 1b284c0400434d596b
+# Document presets belong in the general print menu and preserve glossy output.
+for preset in DocumentGlossyIJ DocumentGlossy2IJ; do
+    sed -n "/^\*APPrinterPreset $preset\//,/^\*End/p" "$PPD" |
+        grep -Fq 'com.apple.print.preset.graphicsType General'
+    check glossy "$paper APPrinterPreset=$preset"
+    "$work/ramp" --glossy < "$work/job"
+done
+check glossy "$paper APPrinterPreset=GlossyIJ"
+command_bytes 1b2864040002580258 1b28630300300503 1b286c0300340500
+"$work/ramp" --glossy < "$work/job"
+check glossy "$paper APPrinterPreset=Glossy2IJ" --raster16
+command_bytes 1b28630300301d03 1b286c0300342300
+"$work/ramp" --glossy < "$work/job"
+check glossy_gray "$paper APPrinterPreset=PhotoBlackWhite"
+"$work/ramp" --mono < "$work/job"
+
+check disc 'APPrinterPreset=CDHigh'
+command_bytes 1b285006000056001f0100 1b28630300300c03 1b286c03003a1200
+"$work/ramp" --disc < "$work/job"
+check disc 'APPrinterPreset=CDHighHub'
+"$work/ramp" --hub < "$work/job"
+check disc 'PageSize=CD5Inch Duplex=None InputSlot=CD MediaType=DiscCompatHub cupsPrintQuality=High'
+"$work/ramp" --hub < "$work/job"
+check disc 'APPrinterPreset=CDHigh StpCDInnerRadius=Small'
+"$work/ramp" --hub < "$work/job"
+
+reject() {
+    printf 'Checking rejection of %s\n' "$1"
+    if render "$1" || [ -s "$work/job" ] || ! grep -Fq "$2" "$work/log"; then
+        tail -40 "$work/log" >&2
+        printf 'Expected rejection before emitting any printer data.\n' >&2
+        exit 1
+    fi
+}
+reject "$paper MediaType=GlossyPaper Duplex=None InputSlot=Cassette" 'Select the rear tray'
+reject "$paper MediaType=DiscCompat Duplex=None InputSlot=CD" 'Select CD - 5 inch'
+reject 'PageSize=CD5Inch MediaType=DiscCompat Duplex=None InputSlot=Rear' 'Select CD - 5 inch'

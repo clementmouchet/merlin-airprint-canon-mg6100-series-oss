@@ -30,10 +30,56 @@ The verified hardware is an ASUS RT-AX86U running AArch64 Asuswrt-Merlin 388.13_
 The installer discovers Canon MG6100-series LPD advertisements from their Bonjour metadata.
 The MG6150 is the model tested for printing, all six ink levels, and a flatbed scan through macOS Image Capture.
 
+## Print settings
+
+Documents default to **A4, colour, 600 dpi and two-sided printing along the long edge**. The queue also supports
+short-edge binding. The router advertises the following presets over IPP. Some print dialogs show only the individual
+paper, quality, colour and two-sided controls. A saved app setting can override the queue default.
+
+| Preset in the print dialog | Settings | CUPS ID |
+| --- | --- | --- |
+| Document - Color (Double-Sided) | Two-sided colour on plain paper | `DocumentColorDuplex` |
+| Document - Color (Single-Sided) | Single-sided colour on plain paper | `DocumentColorSimplex` |
+| Document - Grayscale (Double-Sided) | Two-sided grayscale on plain paper | `DocumentGrayDuplex` |
+| Document - Grayscale (Single-Sided) | Single-sided grayscale on plain paper | `DocumentGraySimplex` |
+| Document - Glossy High (IJ Match) | Single-sided colour document on Glossy Photo Paper, five inks | `DocumentGlossyIJ` |
+| Document - Glossy II High (IJ Match) | Single-sided colour document on Photo Paper Plus Glossy II, five inks | `DocumentGlossy2IJ` |
+| Fast Black & White | Draft, 300 dpi, single-sided plain paper, pigment black (PGBK) | `FastBlackWhite` |
+| Glossy Photo - High (IJ Match) | Glossy Photo Paper, five inks including photo black and grey | `GlossyIJ` |
+| Glossy II - High (IJ Match) | Photo Paper Plus Glossy II, the same five inks | `Glossy2IJ` |
+| Black & White Photo - High | Glossy Photo Paper, photo black (BK) and grey (GY) only | `PhotoBlackWhite` |
+| Matte Photo - High | Matte Photo Paper, four inks | `MattePhoto` |
+| High Quality CD (120 mm) | 120 mm printable disc with a standard centre | `CDHigh` |
+| High Quality CD (120 mm, Print to Hub) | 120 mm printable disc with a printable centre | `CDHighHub` |
+
+For CUPS commands, use the ID with `APPrinterPreset`, for example `-o APPrinterPreset=DocumentGlossyIJ`.
+
+**For glossy documents**, choose **Document - Glossy High (IJ Match)** or **Document - Glossy II High (IJ Match)**.
+Both keep the selected sheet size and use the corresponding photo ink settings. If your app only shows individual
+controls, select the glossy finish, rear tray, High quality, colour and one-sided printing.
+
+**For photos**, load the rear tray, choose the actual paper size and finish, set quality to High and turn off
+two-sided printing. For black and white on glossy paper, select monochrome. With photo media selected, the router
+uses High and single-sided printing when the job omits those options. Explicitly incompatible tray or duplex settings
+can cause a job to be rejected.
+
+**For discs**, use tray G and a 120 mm inkjet-printable disc. Centre the artwork on the disc page. The driver masks
+the area outside a roughly 116 mm circle and leaves a 43 mm centre unprinted. Choose Print to Hub only for a disc
+coated down to the 16 mm centre. Wait for the printer’s prompt before loading the tray. If a client cannot select
+the disc size and tray, use a client that supports the complete preset.
+
+[IJ Match](printing/reference/README.md) selects measured Canon ink amounts for these presets. Single-sided grayscale
+documents use PGBK alone. Two-sided grayscale uses colour inks alongside PGBK. Glossy monochrome keeps only BK and
+GY. Other manual combinations can use Gutenprint’s usual colour processing. The build tests the output digitally.
+Physical colour and disc alignment still depend on the printer and media.
+
 ## CUPS changes
 
 The installer rebuilds the scheduler from the bundled version of Debian Bookworm CUPS.
 
+- **AirPrint presets.** The scheduler publishes the document, photo and disc settings in `job-presets-supported`
+  and handles media defaults before rasterisation. [Preset patch](patches/cups-airprint-presets.patch) ·
+  [MG6100 filter build](printing/build-filter)
 - **Ink supply descriptions.** CUPS replaces the IPP `printer-supply-description` attribute with
   a correctly typed set of cartridge names after each ink report. Repeated refreshes therefore produce valid IPP
   replies without duplicate attributes. [Ink supply patch](patches/cups-supply-description.patch)
@@ -75,7 +121,7 @@ model and product names, with `Canon MG6100 series` as the default model. A save
 installed print stack versions in Printer Info. The installer reads Merlin’s main LAN settings and creates one shared
 queue with the location `via` followed by the router’s hostname.
 It publishes the queue’s Apple Raster capabilities and two-sided support so iOS can validate its print settings.
-The queue defaults to one-sided printing.
+See [Print settings](#print-settings) for the duplex default and paper options.
 
 A DHCP reservation keeps the printer’s discovered address stable. The installer verifies archive integrity and stops
 before upload if it finds an existing installation.
@@ -204,7 +250,7 @@ Run `sh tests/run.sh` for quick discovery and configuration checks. Pass the bui
 CUPS, Gutenprint, ink reporting, and eSCL scanner discovery in an isolated ARM64 container. [Test suite](tests/README.md)
 
 GitHub Actions builds and tests the installer on pushes and pull requests. Pushing a new `v*` tag also builds the
-matching Debian, AirSane, and SANE source archive. The release job checks that the tag still points to the built commit,
+matching source archive including Debian Gutenprint, the print settings and measurements, AirSane and SANE. The release job checks that the tag still points to the built commit,
 compares the uploaded installer, source archive, and both checksum files against the build’s SHA-256 digests while
 the release is a draft, then publishes it and verifies GitHub’s signed release attestation.
 

@@ -28,6 +28,7 @@ if [ -e "$root" ] || [ -L "$root" ]; then
     fail "An installation already exists at $root. Stop it and preserve it before restoring."
 fi
 
+printf '%s\n' 'Checking the Debian archive on the router.'
 checksum=$(/usr/sbin/openssl dgst -sha256 "$archive")
 [ "${checksum##* }" = "$expected" ] || fail 'Archive SHA-256 does not match the sidecar.'
 
@@ -41,6 +42,7 @@ trap 'exit 1' HUP INT TERM
 stage_dir=$base/.rootfs.$$
 mkdir "$stage_dir"
 staging=$stage_dir
+printf '%s\n' 'Extracting Debian to the Entware drive. This can take several minutes.'
 tar -xzf "$archive" -C "$staging"
 # The exported archive has no root directory entry. The CUPS lp user needs traversal.
 chmod 0755 "$staging"

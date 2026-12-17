@@ -227,6 +227,7 @@ printf '%s\n' "$queue" > "$base/queue-name"
 created_helper=yes
 cp scripts/merlin-airprint-service.sh "$helper"
 chmod 0644 "$helper"
+printf '%s\n' 'Configuring CUPS and testing the AirPrint queue.'
 sh "$helper" start
 AIRPRINT_QUEUE=$queue AIRPRINT_NAME=$display_name AIRPRINT_RESOURCE=$resource AIRPRINT_STACK=$print_stack \
     chroot "$root" /bin/sh "$airprint_dir/configure-queue.sh" "$printer_ip" unshared
@@ -248,7 +249,7 @@ for mime_type in application/pdf image/urf image/jpeg; do
     chroot "$root" /usr/bin/ipptool -T 8 -q -d "filetype=$mime_type" "$uri" "$tests/validate-job.test"
 done
 urf=$(awk '/^[[:space:]]*urf-supported \([^)]*\) = / { print $NF; exit }' attributes.log)
-for capability in SRGB24 RS300 DM1; do
+for capability in SRGB24 RS600 DM1 PQ3-4-5; do
     case ",$urf," in
         *",$capability,"*) ;;
         *) fail "The queue does not offer the Apple Raster capability $capability." ;;
@@ -258,8 +259,8 @@ for sides in one-sided two-sided-long-edge two-sided-short-edge; do
     grep -Eq "^[[:space:]]*sides-supported .*[, ]$sides(,|$)" attributes.log ||
         fail "The queue does not support $sides printing."
 done
-grep -Eq '^[[:space:]]*sides-default .* = one-sided$' attributes.log ||
-    fail 'The queue does not default to one-sided printing.'
+grep -Eq '^[[:space:]]*sides-default .* = two-sided-long-edge$' attributes.log ||
+    fail 'The queue does not default to long-edge two-sided printing.'
 uuid=$(awk '/printer-uuid \(uri\) = / { print $NF; exit }' attributes.log)
 [ -z "$preserved_uuid" ] || [ "$uuid" = "$preserved_uuid" ] ||
     fail 'CUPS did not retain the AirPrint queue UUID from the backup.'
@@ -276,6 +277,7 @@ if [ "$startup" = yes ]; then chmod 0755 "$helper"; fi
 sh "$helper" refresh-supplies || printf '%s\n' 'Ink status can be refreshed later with the service helper.' >&2
 printf 'Installed %s at %s\n' "$display_name" "$uri"
 if [ "$scan" = yes ]; then
+    printf '%s\n' 'Checking the Canon scanner before publishing AirScan.'
     scanner_config=$root/etc/airsane
     mkdir -p "$scanner_config"
     chmod 0755 "$scanner_config"

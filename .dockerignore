@@ -1,7 +1,14 @@
 *
 !Dockerfile
 !patches/
+!patches/cups-airprint-presets.patch
 !patches/cups-nonlocal-printing.patch
 !patches/cups-printer-webpage.patch
 !patches/cups-supply-description.patch
 !patches/sane-pixma-scan-job.patch
+!printing/
+!printing/build-filter
+!printing/gutenprint/
+!printing/reference/
+!printing/reference/tables/
+!printing/tests/

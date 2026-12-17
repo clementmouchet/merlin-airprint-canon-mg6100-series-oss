@@ -1,0 +1,54 @@
+#!/bin/bash
+# Run in the Debian Gutenprint source tree, with the matching XML data installed.
+set -euo pipefail
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+patch -p1 --fuzz=0 < "$here/gutenprint/gutenprint-print-settings.patch"
+patch -p1 --fuzz=0 < "$here/gutenprint/gutenprint-mg6100-gray.patch"
+cp "$here/gutenprint/mg6100-ij.h" src/main/
+
+# Reject incomplete grids or out-of-range ink coverage before compiling.
+emit_ij_table() {
+    local file=$here/reference/tables/mg6100-$1.csv
+    LC_ALL=C awk -F, -v name="${1//-/_}" -v cols="$2" -v rows="$3" '
+        BEGIN { print "static const unsigned short mg6100_" name "[] = {" }
+        NF != cols { exit 1 }
+        {
+            for (i = 1; i <= cols; i++)
+                if ($i !~ /^(0|[1-9][0-9]*)$/ || $i > 65535) exit 1
+            print $0 ","
+        }
+        END { if (NR != rows) exit 1; print "};" }
+    ' "$file" || { echo "Invalid MG6100 measurements in $file" >&2; exit 1; }
+}
+{
+    emit_ij_table glossy 5 8000
+    for paper in matte disc plain plain-high duplex fast fast-duplex; do
+        emit_ij_table "$paper" 4 8000
+    done
+    for paper in fast plain plain-high; do
+        emit_ij_table "$paper-gray" 1 256
+    done
+    emit_ij_table glossy-gray 2 256
+    emit_ij_table duplex-gray 4 256
+    emit_ij_table fast-duplex-gray 4 256
+} > src/main/mg6100-ij-data.h
+
+# Link the patched Canon module into this queue's filter. Other queues keep
+# Debian's unmodified filters, libraries and modules.
+# Regenerate the snapshot configure script as Debian does so both the
+# filter and the PPD report the same release number as the packaged driver.
+autoconf
+./configure --prefix=/usr --with-cups=/usr --with-cups-config=/usr/bin/cups-config \
+    --with-modules=static --disable-shared --enable-static --without-gimp2 \
+    --without-doc --disable-nls --disable-cups-ppds
+make -j4
+filter=/out/usr/lib/cups/filter/rastertomg6100
+ppd=/out/usr/local/share/merlin-airprint/mg6150.ppd
+install -D -s -m 0755 src/cups/rastertogutenprint.5.3 "$filter"
+mkdir -p "$(dirname "$ppd")"
+src/cups/cups-genppd.5.3 -b -s -p /tmp bjc-PIXMA-MG6150
+gzip -dc /tmp/stp-bjc-PIXMA-MG6150.5.3.sim.ppd.gz |
+    awk -f "$here/gutenprint/print-settings.awk" > "$ppd"
+# Keep names such as A4 and CD5Inch stable despite Adobe naming advisories.
+cupstestppd -q -I filters "$ppd" || { cupstestppd -I filters "$ppd"; exit 1; }

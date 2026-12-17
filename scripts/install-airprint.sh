@@ -167,6 +167,7 @@ printf '%s\n' "$printer_ip" "$display_name" "$resource" "$archive_name" "$startu
 COPYFILE_DISABLE=1 tar -cf "$work/upload.tar" -C "$bundle" config scripts \
     -C "$work" site -C "$archive_dir" "$archive_name" "$archive_name.sha256"
 
+printf 'Uploading the installer bundle to %s.\n' "$router"
 router_ssh '
     set -eu
     umask 077
